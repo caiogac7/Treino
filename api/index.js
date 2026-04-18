@@ -324,6 +324,4 @@ app.post('/api/analyze_diet', authenticateToken, async (req, res) => {
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.listen(PORT, () => {
-    console.log(`📡 Backend EXPRESS JWT Auth rodando na porta ${PORT}`);
-});
+module.exports = app;
