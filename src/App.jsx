@@ -380,6 +380,9 @@ export default function App() {
 
   const todaysLogs = logs.filter(log => log.date.startsWith(todayStr));
   const totalSetsToday = todaysLogs.reduce((acc, log) => acc + (Number(log.sets) || 0), 0);
+  const thisMonthStr = todayStr.substring(0, 7);
+  const logsThisMonth = logs.filter(log => log.date.startsWith(thisMonthStr));
+  const uniqueDaysThisMonth = new Set(logsThisMonth.map(log => log.date)).size;
   const caloriesBurned = totalSetsToday * 15;
 
   // --- HEADER DINÂMICO ---
@@ -500,7 +503,7 @@ export default function App() {
           <div className="glass-pane p-5 rounded-[2rem] border border-emerald-500/20 shadow-lg relative overflow-hidden">
              <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-500/10 rounded-full blur-2xl -mr-10 -mt-10"></div>
              <p className="text-xs font-bold text-emerald-400 flex items-center gap-1 mb-2 relative z-10"><Calendar size={14}/> Este Mês</p>
-             <p className="text-3xl font-black text-white relative z-10">{totalSetsToday}<span className="text-xs font-semibold text-slate-500 ml-1">séries hoje</span></p>
+             <p className="text-3xl font-black text-white relative z-10">{uniqueDaysThisMonth}<span className="text-xs font-semibold text-slate-500 ml-1">treinos completos</span></p>
           </div>
         </div>
       </div>
