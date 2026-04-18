@@ -8,6 +8,7 @@ export default function LoginScreen({ onLogin }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
+  const [roleType, setRoleType] = useState('patient');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -18,7 +19,7 @@ export default function LoginScreen({ onLogin }) {
     try {
       const endpoint = isRegister ? '/register' : '/login';
       const body = { username: email, password };
-      if (isRegister) body.name = name;
+      if (isRegister) { body.name = name; body.role = roleType; }
 
       const res = await fetch(`${API_URL}${endpoint}`, {
         method: 'POST',
@@ -29,6 +30,7 @@ export default function LoginScreen({ onLogin }) {
       if (!res.ok) throw new Error(data.error || "Erro de autenticação");
 
       localStorage.setItem('@treino-dieta-token', data.token);
+      if(data.user.role) localStorage.setItem('@treino-dieta-role', data.user.role);
       onLogin({ ...data.user, token: data.token });
     } catch (err) {
       setError(err.message);
@@ -55,10 +57,16 @@ export default function LoginScreen({ onLogin }) {
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           {isRegister && (
-            <div className="relative">
-              <User size={20} className="absolute left-4 top-4 text-slate-400" />
-              <input type="text" placeholder="Nome Completo" value={name} onChange={e=>setName(e.target.value)} required className="w-full bg-slate-900 border border-white/5 rounded-2xl py-3.5 pl-12 pr-4 focus:ring-2 focus:ring-emerald-400 outline-none text-white font-medium" />
-            </div>
+            <>
+              <div className="flex bg-slate-900 border border-white/5 p-1 rounded-2xl mb-2">
+                <button type="button" onClick={() => setRoleType('patient')} className={`flex-1 py-3 text-sm font-bold rounded-xl transition-all ${roleType==='patient' ? 'bg-emerald-500 text-slate-950 shadow-[0_0_15px_rgba(16,185,129,0.3)]' : 'text-slate-400 hover:text-white'}`}>Sou Aluno</button>
+                <button type="button" onClick={() => setRoleType('nutritionist')} className={`flex-1 py-3 text-sm font-bold rounded-xl transition-all ${roleType==='nutritionist' ? 'bg-emerald-500 text-slate-950 shadow-[0_0_15px_rgba(16,185,129,0.3)]' : 'text-slate-400 hover:text-white'}`}>Sou Profissional</button>
+              </div>
+              <div className="relative">
+                <User size={20} className="absolute left-4 top-4 text-slate-400" />
+                <input type="text" placeholder="Nome Completo" value={name} onChange={e=>setName(e.target.value)} required className="w-full bg-slate-900 border border-white/5 rounded-2xl py-3.5 pl-12 pr-4 focus:ring-2 focus:ring-emerald-400 outline-none text-white font-medium" />
+              </div>
+            </>
           )}
           <div className="relative">
             <User size={20} className="absolute left-4 top-4 text-slate-400" />

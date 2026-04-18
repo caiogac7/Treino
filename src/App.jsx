@@ -129,7 +129,13 @@ export default function App() {
   const [routines, setRoutines] = useState([]); 
   const [foodLogs, setFoodLogs] = useState([]); 
   const [dietPlan, setDietPlan] = useState(null); 
-  
+  const [patients, setPatients] = useState([]);
+  const [patientMode, setPatientMode] = useState(null);
+  const [progressSnapshots, setProgressSnapshots] = useState([]);
+  const [progressUploadFile, setProgressUploadFile] = useState(null);
+  const [newProgressNotes, setNewProgressNotes] = useState('');
+  const [newProgressWeight, setNewProgressWeight] = useState('');
+
   // --- JORNADA (MÚLTIPLAS METAS) STATES ---
   const [journeys, setJourneys] = useState([]);
   const [selectedJourney, setSelectedJourney] = useState(null);
@@ -154,12 +160,20 @@ export default function App() {
 
   const handleLogout = () => {
     localStorage.removeItem('@treino-dieta-token');
-    setUser(null); setRoutines([]); setLogs([]); setFoodLogs([]); setJourneys([]); setDietPlan(null);
+    localStorage.removeItem('@treino-dieta-role');
+    setUser(null); setRoutines([]); setLogs([]); setFoodLogs([]); setJourneys([]); setDietPlan(null); setPatientMode(null); setPatients([]);
   };
 
   // --- BUSCAR DADOS DO BACKEND ---
   const fetchData = async () => {
     try {
+      const tokenRole = localStorage.getItem('@treino-dieta-role');
+      if (tokenRole === 'nutritionist' && !patientMode) {
+         const ptrRes = await apiGet('/patients');
+         setPatients(ptrRes || []);
+         return;
+      }
+
       const statsRes = await apiGet('/daily_stats');
       if (statsRes.error && statsRes.error.includes('Token')) { handleLogout(); return; }
       setStats({ streak: statsRes.streak || 0, lastWorkoutDate: statsRes.last_workout_date || '' });
@@ -182,13 +196,18 @@ export default function App() {
       
       const notesRes = await apiGet('/journey_notes');
       setNotes(notesRes.map(n => ({ id: n.id, journeyId: n.journey_id, text: n.text, isSystemNote: n.is_system_note, createdAt: parseInt(n.created_at) })));
+
+      const progRes = await apiGet('/progress_snapshots');
+      if(progRes && !progRes.error) setProgressSnapshots(progRes);
     } catch(e) { console.error("Erro na busca de dados REST", e); }
   };
 
   useEffect(() => {
     const tk = localStorage.getItem('@treino-dieta-token');
+    const rol = localStorage.getItem('@treino-dieta-role');
     if (tk) {
-      setUser({ token: tk });
+      setUser({ token: tk, role: rol });
+      if (rol === 'nutritionist') setCurrentView('nutritionist_dashboard');
       fetchData().then(() => setLoading(false));
     } else {
       setLoading(false);
@@ -208,7 +227,11 @@ export default function App() {
     return notes.filter(n => n.journeyId === selectedJourney.id);
   }, [notes, selectedJourney]);
 
-  const apiHeaders = () => ({ 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('@treino-dieta-token')}` });
+  const apiHeaders = () => {
+    const h = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('@treino-dieta-token')}` };
+    if (patientMode) h['x-patient-id'] = patientMode.id;
+    return h;
+  };
   const apiGet = async (path) => fetch(`${API_URL}${path}`, { headers: apiHeaders() }).then(r=>r.json());
   const apiPost = async (path, body) => fetch(`${API_URL}${path}`, { method: 'POST', headers: apiHeaders(), body: JSON.stringify(body) });
   const apiPut = async (path, body) => fetch(`${API_URL}${path}`, { method: 'PUT', headers: apiHeaders(), body: JSON.stringify(body) });
@@ -316,6 +339,23 @@ export default function App() {
   const deleteFoodLog = async (id) => { if (!user) return; await apiDelete(`/food_logs/${id}`); showToast("Refeição deletada.", "error"); fetchData(); };
   const deleteNote = async (id) => { if (!user) return; await apiDelete(`/journey_notes/${id}`); showToast("Nota deletada.", "info"); fetchData(); };
 
+  // --- FUNCOES EVOLUCAO ---
+  const [isPhotoUploading, setIsPhotoUploading] = useState(false);
+  const handleAddProgress = async (e) => {
+    e.preventDefault();
+    if (!progressUploadFile || !user) return;
+    setIsPhotoUploading(true);
+    try {
+      const b64 = await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result.split(',')[1]); r.readAsDataURL(progressUploadFile); });
+      await apiPost('/progress_snapshots', { id: `prog_${Date.now()}`, weight: Number(newProgressWeight)||0, date: getToday(), notes: newProgressNotes, imageBase64: b64, created_at: Date.now() });
+      setProgressUploadFile(null); setNewProgressWeight(''); setNewProgressNotes('');
+      showToast('Evolução registrada!', 'success');
+      fetchData();
+    } catch(err) { showToast('Erro no Upload', 'error'); }
+    setIsPhotoUploading(false);
+  };
+  const deleteProgress = async (id) => { await apiDelete(`/progress_snapshots/${id}`); fetchData(); };
+
   const handleDietUpload = async (e) => {
     const f = e.target.files[0]; if (!f) return; setIsImportingDiet(true); showToast("Extraindo via OpenAI...", "info");
     try {
@@ -342,42 +382,49 @@ export default function App() {
 
   // --- HEADER DINÂMICO ---
   const renderHeader = () => {
-    if (['dashboard', 'routines', 'diet', 'journey_list'].includes(currentView)) {
+    if (['dashboard', 'routines', 'diet', 'journey_list', 'progress_tab', 'nutritionist_dashboard'].includes(currentView)) {
       return (
-        <div className="pt-8 pb-5 px-6 flex justify-between items-center bg-slate-950/80 backdrop-blur-3xl sticky top-0 z-40 border-b border-white/5">
-          <div className="relative flex items-center gap-3">
-            <h1 className="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 relative">
-              {currentView === 'dashboard' && 'Visão Geral'}
-              {currentView === 'routines' && 'Treinos'}
-              {currentView === 'diet' && 'Nutrição'}
-              {currentView === 'journey_list' && 'Minhas Metas'}
-            </h1>
-            <button onClick={handleLogout} className="text-[9px] font-black uppercase tracking-widest text-red-500 bg-red-500/10 border border-red-500/20 px-2.5 py-1.5 rounded-lg hover:bg-red-500/20">Sair</button>
-          </div>
-          {currentView === 'diet' && (
-            <div>
-              <input type="file" accept="application/pdf,image/*" className="hidden" ref={dietInputRef} onChange={handleDietUpload} />
-              <button onClick={() => dietInputRef.current?.click()} className="p-3 bg-rose-500/10 text-rose-400 rounded-full hover:bg-rose-500/20 active:scale-95 transition-all shadow-inner">
-                {isImportingDiet ? <Loader2 size={22} className="animate-spin"/> : <FileText size={22}/>}
-              </button>
+        <div className="bg-slate-950/80 backdrop-blur-3xl sticky top-0 z-40 border-b border-white/5">
+          <div className="max-w-md mx-auto pt-8 pb-5 px-6 flex justify-between items-center">
+            <div className="relative flex items-center gap-3">
+              <h1 className="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 relative md:text-4xl">
+                {currentView === 'dashboard' && (patientMode ? `Paciente: ${patientMode.name.split(' ')[0]}` : 'Visão Geral')}
+                {currentView === 'routines' && 'Treinos'}
+                {currentView === 'diet' && 'Nutrição'}
+                {currentView === 'journey_list' && 'Minhas Metas'}
+                {currentView === 'progress_tab' && 'Evolução'}
+                {currentView === 'nutritionist_dashboard' && 'Meus Alunos'}
+              </h1>
+              <button onClick={handleLogout} className="text-[9px] font-black uppercase tracking-widest text-red-500 bg-red-500/10 border border-red-500/20 px-2.5 py-1.5 rounded-lg hover:bg-red-500/20">Sair</button>
             </div>
-          )}
+            {currentView === 'diet' && (
+              <div>
+                <input type="file" accept="application/pdf,image/*" className="hidden" ref={dietInputRef} onChange={handleDietUpload} />
+                <button onClick={() => dietInputRef.current?.click()} className="p-3 bg-rose-500/10 text-rose-400 rounded-full hover:bg-rose-500/20 active:scale-95 transition-all shadow-inner">
+                  {isImportingDiet ? <Loader2 size={22} className="animate-spin"/> : <FileText size={22}/>}
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       );
     }
     return (
-      <div className="pt-8 pb-5 px-4 bg-slate-950/80 backdrop-blur-3xl sticky top-0 z-40 border-b border-white/5 shadow-2xl flex items-center gap-4">
-        <button onClick={() => {
-          if (currentView === 'workout_day') setCurrentView('routines');
-          if (currentView === 'exercise_detail') setCurrentView('workout_day');
-          if (currentView === 'journey_detail') setCurrentView('journey_list');
-        }} className="flex items-center gap-2 glass-button text-slate-300 px-4 py-2.5 rounded-2xl transition-all hover:text-white active:scale-95 font-semibold">
-          <ArrowLeft size={20} /> Voltar
-        </button>
-        <div className="flex-1 overflow-hidden pr-4">
-          <h2 className="text-white font-black truncate text-xl uppercase tracking-wider">
-            {currentView === 'workout_day' ? selectedRoutine?.name : currentView === 'journey_detail' ? selectedJourney?.name : selectedExercise?.name}
-          </h2>
+      <div className="bg-slate-950/80 backdrop-blur-3xl sticky top-0 z-40 border-b border-white/5 shadow-2xl">
+        <div className="max-w-md mx-auto pt-8 pb-5 px-4 flex items-center gap-4">
+          <button onClick={() => {
+            if (currentView === 'workout_day') setCurrentView('routines');
+            if (currentView === 'exercise_detail') setCurrentView('workout_day');
+            if (currentView === 'journey_detail') setCurrentView('journey_list');
+            if (currentView === 'add_patient') setCurrentView('nutritionist_dashboard');
+          }} className="flex items-center gap-2 glass-button text-slate-300 px-4 py-2.5 rounded-2xl transition-all hover:text-white active:scale-95 font-semibold">
+            <ArrowLeft size={20} /> Voltar
+          </button>
+          <div className="flex-1 overflow-hidden pr-4">
+            <h2 className="text-white font-black truncate text-xl uppercase tracking-wider">
+              {currentView === 'workout_day' ? selectedRoutine?.name : currentView === 'journey_detail' ? selectedJourney?.name : selectedExercise?.name}
+            </h2>
+          </div>
         </div>
       </div>
     );
@@ -387,6 +434,11 @@ export default function App() {
   const renderDashboard = () => (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div>
+        {patientMode && (
+          <button onClick={()=>{setPatientMode(null); setCurrentView('nutritionist_dashboard');}} className="w-full mb-8 bg-amber-500/10 text-amber-500 border border-amber-500/20 rounded-xl py-3 font-black text-sm uppercase flex items-center justify-center gap-2 shadow-inner">
+            <ArrowLeft size={16}/> Sair do Painel do Aluno
+          </button>
+        )}
         <div className="flex items-center gap-2 mb-3 px-2 text-indigo-400">
             <PieChart size={18} /><h2 className="text-xs font-bold uppercase tracking-widest text-slate-400">Resumo de Hoje</h2>
         </div>
@@ -696,6 +748,80 @@ export default function App() {
     );
   };
 
+  const renderProgressTab = () => (
+    <div className="space-y-6 pb-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <div className="glass-pane rounded-[2rem] p-6 shadow-2xl relative">
+        <h3 className="font-black text-white mb-5 flex items-center gap-3 text-sm uppercase tracking-widest text-slate-400"><Images size={18} className="text-emerald-400"/> Nova Evolução HD</h3>
+        <form onSubmit={handleAddProgress} className="space-y-4">
+          <div className="flex gap-4">
+            <div className="flex-1">
+              <label className="text-[10px] text-slate-400 block uppercase font-black tracking-widest mb-2">Peso (kg)</label>
+              <input type="number" step="0.1" value={newProgressWeight} onChange={(e)=>setNewProgressWeight(e.target.value)} className="w-full bg-slate-950/80 border border-white/10 rounded-xl py-3 px-4 text-white text-lg font-black outline-none" placeholder="Ex: 80.5" />
+            </div>
+            <div className="flex-1">
+               <label className="text-[10px] text-slate-400 block uppercase font-black tracking-widest mb-2">Foto (HD)</label>
+               <input type="file" accept="image/*" className="hidden" id="progFoto" onChange={(e)=>{if(e.target.files[0]) setProgressUploadFile(e.target.files[0])}} />
+               <button type="button" onClick={()=>document.getElementById('progFoto')?.click()} className="w-full bg-white/5 border border-white/10 hover:bg-white/10 rounded-xl py-3 px-4 text-slate-300 font-bold flex justify-center items-center gap-2">
+                 {progressUploadFile ? <CheckCircle2 className="text-emerald-400" size={20}/> : <Camera size={20}/>} {progressUploadFile ? 'Ok' : 'Câmera'}
+               </button>
+            </div>
+          </div>
+          <textarea value={newProgressNotes} onChange={(e)=>setNewProgressNotes(e.target.value)} placeholder="Anotações do shape, % gordura etc..." className="w-full bg-slate-950/80 border border-white/10 rounded-xl py-3 px-4 text-white resize-none min-h-[80px]" />
+          <button type="submit" disabled={isPhotoUploading || !progressUploadFile} className="w-full py-4 bg-emerald-500 hover:bg-emerald-400 text-emerald-950 font-black rounded-xl active:scale-95 transition-all disabled:opacity-30">
+            {isPhotoUploading ? <Loader2 className="animate-spin mx-auto"/> : 'Salvar Evolução'}
+          </button>
+        </form>
+      </div>
+      
+      {progressSnapshots.map(snap => (
+        <div key={snap.id} className="relative group glass-pane rounded-[2rem] overflow-hidden shadow-2xl border border-white/5 mx-auto max-w-sm">
+           <img src={snap.photo_url} className="w-full aspect-[3/4] object-cover" />
+           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent p-6 pt-20">
+              <h4 className="text-white font-black text-2xl">{snap.weight} kg</h4>
+              <p className="text-emerald-400 text-sm font-bold uppercase tracking-widest mb-2">{new Date(snap.date).toLocaleDateString()}</p>
+              {snap.notes && <p className="text-slate-300 text-sm italic">{snap.notes}</p>}
+           </div>
+           <button onClick={()=>deleteProgress(snap.id)} className="absolute top-4 right-4 bg-black/50 p-3 rounded-full text-white/50 hover:text-red-400 backdrop-blur-md opacity-0 group-hover:opacity-100"><Trash2 size={20}/></button>
+        </div>
+      ))}
+    </div>
+  );
+
+  const renderNutritionistDashboard = () => (
+    <div className="space-y-6 pb-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <div className="glass-pane rounded-[2rem] p-8 text-center shadow-xl relative group border border-emerald-500/20">
+        <Target className="mx-auto text-emerald-400 mb-4" size={40} />
+        <h3 className="text-white font-black text-xl mb-2">Adicionar Aluno</h3>
+        <p className="text-slate-400 text-sm mb-6 max-w-[200px] mx-auto leading-relaxed">Vincule um paciente pelo email dele.</p>
+        <button onClick={() => setCurrentView('add_patient')} className="w-full bg-emerald-500 text-emerald-950 font-black py-4 rounded-xl shadow-[0_0_20px_rgba(16,185,129,0.3)] hover:scale-[1.02]">Vincular Aluno</button>
+      </div>
+
+      <div className="space-y-4 pt-4">
+        <h2 className="text-xs font-bold text-slate-500 uppercase tracking-widest px-2 mb-2">Meus Pacientes</h2>
+        {patients.map(p => (
+           <button key={p.id} onClick={async () => { setPatientMode(p); setCurrentView('dashboard'); setTimeout(()=>fetchData(), 100); }} className="w-full glass-pane p-5 rounded-[2rem] flex items-center justify-between border border-white/5 hover:border-emerald-500/50">
+             <div className="text-left">
+               <h3 className="text-xl font-black text-white">{p.name}</h3>
+               <p className="text-xs text-slate-400 mt-1">{p.id}</p>
+             </div>
+             <ChevronRight className="text-emerald-400" />
+           </button>
+        ))}
+      </div>
+    </div>
+  );
+
+  const [addPatientEmail, setAddPatientEmail] = useState('');
+  const renderAddPatient = () => (
+    <div className="space-y-6 pb-10 animate-in slide-in-from-right-8 duration-500 pt-8">
+      <div className="glass-pane p-6 rounded-[2rem]">
+         <label className="text-xs text-slate-400 uppercase font-black tracking-widest mb-2 block">Email do Aluno</label>
+         <input type="email" value={addPatientEmail} onChange={e=>setAddPatientEmail(e.target.value)} className="w-full bg-slate-900 border border-white/10 rounded-xl py-3 px-4 text-white outline-none focus:border-emerald-500 mb-4" placeholder="aluno@email.com"/>
+         <button onClick={async ()=>{ try{ await apiPost('/patients', { patient_email: addPatientEmail}); showToast('Aluno vinculado!'); setCurrentView('nutritionist_dashboard'); fetchData(); }catch(e){showToast('Erro','error')} }} className="w-full bg-emerald-500 text-slate-950 font-black py-4 rounded-xl">Vincular Agora</button>
+      </div>
+    </div>
+  );
+
   if (loading) return <div className="h-[100dvh] w-full bg-slate-950 flex items-center justify-center"><Loader2 className="w-12 h-12 animate-spin text-emerald-500 drop-shadow-xl" /></div>;
   if (!user || (!user.token && !localStorage.getItem('@treino-dieta-token'))) return <LoginScreen onLogin={u => setUser(u)} />;
 
@@ -707,6 +833,9 @@ export default function App() {
 
       <div className="flex-1 overflow-y-auto px-4 sm:px-6 pt-6 pb-32 custom-scrollbar">
         <div className="max-w-md mx-auto relative">
+          {currentView === 'nutritionist_dashboard' && renderNutritionistDashboard()}
+          {currentView === 'add_patient' && renderAddPatient()}
+          {currentView === 'progress_tab' && renderProgressTab()}
           {currentView === 'dashboard' && renderDashboard()}
           {currentView === 'routines' && renderRoutines()}
           {currentView === 'workout_day' && renderWorkoutDay()}
@@ -717,7 +846,7 @@ export default function App() {
         </div>
       </div>
 
-      {['dashboard', 'routines', 'diet', 'journey_list'].includes(currentView) && (
+      {user?.role !== 'nutritionist' && ['dashboard', 'routines', 'diet', 'journey_list', 'progress_tab'].includes(currentView) && (
         <div className="absolute bottom-0 left-0 right-0 bg-slate-950/80 backdrop-blur-2xl border-t border-white/5 pb-safe pt-2 px-2 shadow-[0_-10px_40px_rgba(0,0,0,0.3)] z-50">
           <div className="max-w-md mx-auto flex justify-between gap-1 overflow-x-auto custom-scrollbar">
               <button onClick={() => setCurrentView('dashboard')} className={`flex-1 flex flex-col items-center justify-center gap-1.5 py-3 rounded-2xl transition-all duration-300 ${currentView === 'dashboard' ? 'text-indigo-400 bg-white/5 shadow-inner' : 'text-slate-500 hover:text-slate-300'}`}>
@@ -735,6 +864,10 @@ export default function App() {
               <button onClick={() => setCurrentView('journey_list')} className={`flex-1 flex flex-col items-center justify-center gap-1.5 py-3 rounded-2xl transition-all duration-300 ${currentView === 'journey_list' ? 'text-emerald-400 bg-white/5 shadow-inner' : 'text-slate-500 hover:text-slate-300'}`}>
                 <Heart size={22} strokeWidth={currentView === 'journey_list' ? 3 : 2} /> 
                 <span className="text-[9px] font-black uppercase tracking-widest">As Metas</span>
+              </button>
+              <button onClick={() => setCurrentView('progress_tab')} className={`flex-1 flex flex-col items-center justify-center gap-1.5 py-3 rounded-2xl transition-all duration-300 ${currentView === 'progress_tab' ? 'text-indigo-400 bg-white/5 shadow-inner' : 'text-slate-500 hover:text-slate-300'}`}>
+                <Camera size={22} strokeWidth={currentView === 'progress_tab' ? 3 : 2} /> 
+                <span className="text-[9px] font-black uppercase tracking-widest">Evolução</span>
               </button>
           </div>
         </div>

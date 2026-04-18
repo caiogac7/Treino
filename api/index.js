@@ -9,6 +9,7 @@ const cors = require('cors');
 const { neon } = require('@neondatabase/serverless');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const { put } = require('@vercel/blob');
 
 const app = express();
 app.use(cors());
@@ -35,15 +36,18 @@ const authenticateToken = (req, res, next) => {
 
 app.post('/api/register', async (req, res) => {
     try {
-        const { username, password, name } = req.body;
+        const { username, password, name, role } = req.body;
         const exists = await sql`SELECT id FROM users WHERE id = ${username}`;
         if (exists.length > 0) return res.status(400).json({ error: "Este email/usuário já existe" });
 
         const hashedPassword = await bcrypt.hash(password, 10);
         await sql`INSERT INTO users (id, auth_token, name, created_at) VALUES (${username}, ${hashedPassword}, ${name || username}, ${Date.now()})`;
         
-        const token = jwt.sign({ id: username, name: name || username }, JWT_SECRET, { expiresIn: '30d' });
-        res.json({ token, user: { id: username, name: name || username } });
+        const userRole = role === 'nutritionist' ? 'nutritionist' : 'patient';
+        await sql`INSERT INTO user_profiles (user_id, role) VALUES (${username}, ${userRole})`;
+        
+        const token = jwt.sign({ id: username, name: name || username, role: userRole }, JWT_SECRET, { expiresIn: '30d' });
+        res.json({ token, user: { id: username, name: name || username, role: userRole } });
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -57,12 +61,46 @@ app.post('/api/login', async (req, res) => {
         const validPassword = await bcrypt.compare(password, user.auth_token);
         if (!validPassword) return res.status(400).json({ error: "Senha incorreta" });
 
-        const token = jwt.sign({ id: user.id, name: user.name }, JWT_SECRET, { expiresIn: '30d' });
-        res.json({ token, user: { id: user.id, name: user.name } });
+        const profiles = await sql`SELECT role FROM user_profiles WHERE user_id = ${username}`;
+        const role = profiles.length > 0 ? profiles[0].role : 'patient';
+
+        const token = jwt.sign({ id: user.id, name: user.name, role }, JWT_SECRET, { expiresIn: '30d' });
+        res.json({ token, user: { id: user.id, name: user.name, role } });
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-const USER_ID = (req) => req.user.id;
+const USER_ID = (req) => {
+    // Se nutricionista logado escolheu alguem de paciente ativo, mascara o banco via header.
+    if (req.user.role === 'nutritionist' && req.headers['x-patient-id']) {
+        return req.headers['x-patient-id'];
+    }
+    return req.user.id;
+};
+
+// ==========================================
+// Nutri Routes
+// ==========================================
+app.post('/api/patients', authenticateToken, async (req, res) => {
+    if (req.user.role !== 'nutritionist') return res.status(403).json({error: 'Area VIP'});
+    try {
+        const { patient_email } = req.body;
+        await sql`UPDATE user_profiles SET nutritionist_id = ${req.user.id} WHERE user_id = ${patient_email}`;
+        res.json({ success: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/api/patients', authenticateToken, async (req, res) => {
+    if (req.user.role !== 'nutritionist') return res.status(403).json({error: 'Area VIP'});
+    try {
+        const rows = await sql`
+            SELECT u.id, u.name 
+            FROM users u
+            JOIN user_profiles p ON p.user_id = u.id
+            WHERE p.nutritionist_id = ${req.user.id}
+        `;
+        res.json(rows);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
 
 // ==========================================
 // 1. ROUTINES (Treinos Salvos)
@@ -321,6 +359,42 @@ app.post('/api/analyze_diet', authenticateToken, async (req, res) => {
         const systemPrompt = `Extraia dados da dieta das imagens. Retorne ESTRITAMENTE em JSON VÁLIDO: { "target_calories": 2000, "target_protein": 150, "target_carbs": 200, "target_fat": 60, "meals": [{"name": "Café", "details": "2 ovos"}] }`;
         const result = await callOpenAIVision(systemPrompt, imageBase64 ? [imageBase64] : [], "Extraia as informações do plano alimentar.");
         res.json(result);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ==========================================
+// 9. PROGRESS SNAPSHOTS (Vercel Blob)
+// ==========================================
+app.get('/api/progress_snapshots', authenticateToken, async (req, res) => {
+    try {
+        const rows = await sql`SELECT * FROM progress_snapshots WHERE user_id = ${USER_ID(req)} ORDER BY created_at DESC`;
+        res.json(rows);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/progress_snapshots', authenticateToken, async (req, res) => {
+    try {
+        const { id, weight, date, notes, imageBase64, created_at } = req.body;
+        
+        let photo_url = '';
+        if (imageBase64) {
+            const buffer = Buffer.from(imageBase64, 'base64');
+            const blobInfo = await put(`progress-${id}.jpg`, buffer, { access: 'public', token: process.env.BLOB_READ_WRITE_TOKEN });
+            photo_url = blobInfo.url;
+        }
+        
+        const result = await sql`
+            INSERT INTO progress_snapshots (id, user_id, photo_url, weight, date, notes, created_at) 
+            VALUES (${id}, ${USER_ID(req)}, ${photo_url}, ${weight}, ${date}, ${notes}, ${created_at}) 
+            RETURNING *`;
+        res.json(result[0]);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.delete('/api/progress_snapshots/:id', authenticateToken, async (req, res) => {
+    try {
+        await sql`DELETE FROM progress_snapshots WHERE id = ${req.params.id} AND user_id = ${USER_ID(req)}`;
+        res.json({ success: true });
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
