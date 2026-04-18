@@ -363,38 +363,20 @@ export default function App() {
 
   // --- FUNCOES EVOLUCAO ---
   const [isPhotoUploading, setIsPhotoUploading] = useState(false);
-
-  // Comprime imagem para caber no limite 4.5MB da Vercel
-  const compressImage = (file, maxWidth = 1200, quality = 0.72) => new Promise((resolve) => {
-    const img = new Image();
-    const url = URL.createObjectURL(file);
-    img.onload = () => {
-      const canvas = document.createElement('canvas');
-      let { width, height } = img;
-      if (width > maxWidth) { height = Math.round(height * maxWidth / width); width = maxWidth; }
-      canvas.width = width; canvas.height = height;
-      canvas.getContext('2d').drawImage(img, 0, 0, width, height);
-      URL.revokeObjectURL(url);
-      resolve(canvas.toDataURL('image/jpeg', quality).split(',')[1]);
-    };
-    img.src = url;
-  });
-
   const handleAddProgress = async (e) => {
     e.preventDefault();
     if (!progressUploadFile || !user) return;
     setIsPhotoUploading(true);
     try {
-      const b64 = await compressImage(progressUploadFile);
+      const b64 = await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result.split(',')[1]); r.readAsDataURL(progressUploadFile); });
       await apiPost('/progress_snapshots', { id: `prog_${Date.now()}`, weight: Number(newProgressWeight)||0, date: getToday(), notes: newProgressNotes, imageBase64: b64, created_at: Date.now() });
       setProgressUploadFile(null); setNewProgressWeight(''); setNewProgressNotes('');
       showToast('Evolução registrada!', 'success');
       fetchData();
-    } catch(err) { showToast(`Erro: ${err.message}`, 'error'); console.error(err); }
+    } catch(err) { showToast('Erro no Upload', 'error'); }
     setIsPhotoUploading(false);
   };
   const deleteProgress = async (id) => { await apiDelete(`/progress_snapshots/${id}`); fetchData(); };
-
 
   const handleDietUpload = async (e) => {
     const f = e.target.files[0]; if (!f) return; 
