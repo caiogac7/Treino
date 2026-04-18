@@ -40,30 +40,28 @@ app.post('/api/register', async (req, res) => {
         const exists = await sql`SELECT id FROM users WHERE id = ${username}`;
         if (exists.length > 0) return res.status(400).json({ error: "Este email/usuário já existe" });
 
-        const normalizedEmail = username.toLowerCase().trim();
         const hashedPassword = await bcrypt.hash(password, 10);
-        await sql`INSERT INTO users (id, auth_token, name, created_at) VALUES (${normalizedEmail}, ${hashedPassword}, ${name || normalizedEmail}, ${Date.now()})`;
+        await sql`INSERT INTO users (id, auth_token, name, created_at) VALUES (${username}, ${hashedPassword}, ${name || username}, ${Date.now()})`;
         
         const userRole = role === 'nutritionist' ? 'nutritionist' : 'patient';
-        await sql`INSERT INTO user_profiles (user_id, role) VALUES (${normalizedEmail}, ${userRole})`;
+        await sql`INSERT INTO user_profiles (user_id, role) VALUES (${username}, ${userRole})`;
         
-        const token = jwt.sign({ id: normalizedEmail, name: name || normalizedEmail, role: userRole }, JWT_SECRET, { expiresIn: '30d' });
-        res.json({ token, user: { id: normalizedEmail, name: name || normalizedEmail, role: userRole } });
+        const token = jwt.sign({ id: username, name: name || username, role: userRole }, JWT_SECRET, { expiresIn: '30d' });
+        res.json({ token, user: { id: username, name: name || username, role: userRole } });
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 app.post('/api/login', async (req, res) => {
     try {
         const { username, password } = req.body;
-        const normalizedEmail = username.toLowerCase().trim();
-        const users = await sql`SELECT * FROM users WHERE LOWER(id) = ${normalizedEmail}`;
+        const users = await sql`SELECT * FROM users WHERE id = ${username}`;
         if (users.length === 0) return res.status(400).json({ error: "Usuário não encontrado" });
         
         const user = users[0];
         const validPassword = await bcrypt.compare(password, user.auth_token);
         if (!validPassword) return res.status(400).json({ error: "Senha incorreta" });
 
-        const profiles = await sql`SELECT role FROM user_profiles WHERE LOWER(user_id) = ${normalizedEmail}`;
+        const profiles = await sql`SELECT role FROM user_profiles WHERE user_id = ${username}`;
         const role = profiles.length > 0 ? profiles[0].role : 'patient';
 
         const token = jwt.sign({ id: user.id, name: user.name, role }, JWT_SECRET, { expiresIn: '30d' });
