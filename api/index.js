@@ -376,25 +376,18 @@ app.post('/api/progress_snapshots', authenticateToken, async (req, res) => {
     try {
         const { id, weight, date, notes, imageBase64, created_at } = req.body;
         
-        // Estratégia: salva base64 direto no banco PRIMEIRO (sempre funciona)
-        // Depois tenta subir para o Blob e atualiza a URL se conseguir
-        let photo_url = imageBase64 ? `data:image/jpeg;base64,${imageBase64}` : '';
-        let blob_error = null;
-
+        let photo_url = '';
         if (imageBase64) {
             try {
                 const buffer = Buffer.from(imageBase64, 'base64');
                 const token = process.env.BLOB_READ_WRITE_TOKEN;
-                console.log('BLOB TOKEN EXISTS:', !!token, token ? token.substring(0, 20) + '...' : 'MISSING');
                 if (token) {
                     const blobInfo = await put(`progress-${id}.jpg`, buffer, { access: 'public', token });
                     photo_url = blobInfo.url;
-                    console.log('Blob OK:', blobInfo.url);
                 }
             } catch(blobErr) {
-                blob_error = blobErr.message;
-                console.error('Blob FALHOU (usando base64 no banco):', blobErr.message);
-                // photo_url já está com base64, mantém
+                console.warn('Blob upload falhou:', blobErr.message);
+                photo_url = ''; // salva sem foto, não bloqueia o registro
             }
         }
         
@@ -402,10 +395,9 @@ app.post('/api/progress_snapshots', authenticateToken, async (req, res) => {
             INSERT INTO progress_snapshots (id, user_id, photo_url, weight, date, notes, created_at) 
             VALUES (${id}, ${USER_ID(req)}, ${photo_url}, ${weight}, ${date}, ${notes}, ${created_at}) 
             RETURNING *`;
-        res.json({ ...result[0], blob_error });
+        res.json(result[0]);
     } catch (e) { console.error('Snapshot Error:', e); res.status(500).json({ error: e.message }); }
 });
-
 
 app.delete('/api/progress_snapshots/:id', authenticateToken, async (req, res) => {
     try {
