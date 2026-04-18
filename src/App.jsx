@@ -232,10 +232,32 @@ export default function App() {
     if (patientMode) h['x-patient-id'] = patientMode.id;
     return h;
   };
-  const apiGet = async (path) => fetch(`${API_URL}${path}`, { headers: apiHeaders() }).then(r=>r.json());
-  const apiPost = async (path, body) => fetch(`${API_URL}${path}`, { method: 'POST', headers: apiHeaders(), body: JSON.stringify(body) });
+  const apiGet = async (endpoint) => {
+    const res = await fetch(`${API_URL}${endpoint}`, { headers: apiHeaders() });
+    if (res.status === 401 || res.status === 403) handleLogout();
+    if (!res.ok) throw new Error(`HTTP Erro ${res.status}`);
+    return res.json();
+  };
+
+  const apiPost = async (endpoint, body) => {
+    const res = await fetch(`${API_URL}${endpoint}`, {
+      method: 'POST',
+      headers: { ...apiHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    if (!res.ok) throw new Error(`HTTP Erro ${res.status}`);
+    return res;
+  };
+
   const apiPut = async (path, body) => fetch(`${API_URL}${path}`, { method: 'PUT', headers: apiHeaders(), body: JSON.stringify(body) });
-  const apiDelete = async (path) => fetch(`${API_URL}${path}`, { method: 'DELETE', headers: apiHeaders() });
+  const apiDelete = async (endpoint) => {
+    const res = await fetch(`${API_URL}${endpoint}`, {
+      method: 'DELETE',
+      headers: apiHeaders()
+    });
+    if (!res.ok) throw new Error(`HTTP Erro ${res.status}`);
+    return res;
+  };
 
   const handleAddJourney = async () => {
     if (!user || !newJourneyName.trim()) return;
