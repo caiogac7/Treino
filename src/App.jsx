@@ -153,7 +153,7 @@ export default function App() {
   }, []);
 
   const handleLogout = () => {
-    localStorage.removeItem('@spice-fit-token');
+    localStorage.removeItem('@treino-dieta-token');
     setUser(null); setRoutines([]); setLogs([]); setFoodLogs([]); setJourneys([]); setDietPlan(null);
   };
 
@@ -186,7 +186,7 @@ export default function App() {
   };
 
   useEffect(() => {
-    const tk = localStorage.getItem('@spice-fit-token');
+    const tk = localStorage.getItem('@treino-dieta-token');
     if (tk) {
       setUser({ token: tk });
       fetchData().then(() => setLoading(false));
@@ -208,7 +208,7 @@ export default function App() {
     return notes.filter(n => n.journeyId === selectedJourney.id);
   }, [notes, selectedJourney]);
 
-  const apiHeaders = () => ({ 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('@spice-fit-token')}` });
+  const apiHeaders = () => ({ 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('@treino-dieta-token')}` });
   const apiGet = async (path) => fetch(`${API_URL}${path}`, { headers: apiHeaders() }).then(r=>r.json());
   const apiPost = async (path, body) => fetch(`${API_URL}${path}`, { method: 'POST', headers: apiHeaders(), body: JSON.stringify(body) });
   const apiPut = async (path, body) => fetch(`${API_URL}${path}`, { method: 'PUT', headers: apiHeaders(), body: JSON.stringify(body) });
@@ -697,7 +697,7 @@ export default function App() {
   };
 
   if (loading) return <div className="h-[100dvh] w-full bg-slate-950 flex items-center justify-center"><Loader2 className="w-12 h-12 animate-spin text-emerald-500 drop-shadow-xl" /></div>;
-  if (!user || (!user.token && !localStorage.getItem('@spice-fit-token'))) return <LoginScreen onLogin={u => setUser(u)} />;
+  if (!user || (!user.token && !localStorage.getItem('@treino-dieta-token'))) return <LoginScreen onLogin={u => setUser(u)} />;
 
   return (
     <div className="h-[100dvh] w-full bg-slate-950 text-slate-100 font-sans selection:bg-emerald-500/30 flex flex-col overflow-hidden">

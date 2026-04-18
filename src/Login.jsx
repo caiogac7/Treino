@@ -28,7 +28,7 @@ export default function LoginScreen({ onLogin }) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Erro de autenticação");
 
-      localStorage.setItem('@spice-fit-token', data.token);
+      localStorage.setItem('@treino-dieta-token', data.token);
       onLogin({ ...data.user, token: data.token });
     } catch (err) {
       setError(err.message);
@@ -43,7 +43,7 @@ export default function LoginScreen({ onLogin }) {
         <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center shadow-lg shadow-emerald-500/20">
           <Target size={28} className="text-slate-950" />
         </div>
-        <h1 className="text-4xl font-black bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400 text-transparent bg-clip-text tracking-tighter">spice.fit</h1>
+        <h1 className="text-4xl font-black bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400 text-transparent bg-clip-text tracking-tighter">Treino & Dieta</h1>
       </div>
 
       <div className="glass-pane p-8 rounded-3xl w-full max-w-sm border border-white/10 shadow-2xl">
@@ -75,7 +75,7 @@ export default function LoginScreen({ onLogin }) {
         </form>
 
         <p className="mt-8 text-center text-slate-400 text-sm font-medium">
-          {isRegister ? 'Já usa o spice.fit?' : 'Ainda não é um atleta?'}
+          {isRegister ? 'Já usa o Treino & Dieta?' : 'Ainda não é um atleta?'}
           <button onClick={() => { setIsRegister(!isRegister); setError(''); }} className="ml-2 font-bold bg-gradient-to-r from-emerald-400 to-teal-300 text-transparent bg-clip-text hover:opacity-80">
             {isRegister ? 'Entrar' : 'Crie sua conta livre'}
           </button>
