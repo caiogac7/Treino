@@ -378,21 +378,9 @@ app.post('/api/progress_snapshots', authenticateToken, async (req, res) => {
         
         let photo_url = '';
         if (imageBase64) {
-            try {
-                const buffer = Buffer.from(imageBase64, 'base64');
-                const token = process.env.BLOB_READ_WRITE_TOKEN;
-                if (token) {
-                    const blobInfo = await put(`progress-${id}.jpg`, buffer, { access: 'public', token });
-                    photo_url = blobInfo.url;
-                } else {
-                    // Fallback: store as data URL in DB (localhost sem token)
-                    photo_url = `data:image/jpeg;base64,${imageBase64.substring(0, 50)}...`;
-                }
-            } catch(blobErr) {
-                console.warn('Blob upload falhou, salvando referência local:', blobErr.message);
-                // Fallback: registra sem foto mas não trava o salvamento
-                photo_url = '';
-            }
+            const buffer = Buffer.from(imageBase64, 'base64');
+            const blobInfo = await put(`progress-${id}.jpg`, buffer, { access: 'public', token: process.env.BLOB_READ_WRITE_TOKEN });
+            photo_url = blobInfo.url;
         }
         
         const result = await sql`
@@ -400,7 +388,7 @@ app.post('/api/progress_snapshots', authenticateToken, async (req, res) => {
             VALUES (${id}, ${USER_ID(req)}, ${photo_url}, ${weight}, ${date}, ${notes}, ${created_at}) 
             RETURNING *`;
         res.json(result[0]);
-    } catch (e) { console.error('Snapshot Error:', e); res.status(500).json({ error: e.message }); }
+    } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 app.delete('/api/progress_snapshots/:id', authenticateToken, async (req, res) => {
