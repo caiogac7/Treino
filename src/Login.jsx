@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Target, Lock, User, LogIn, UserPlus } from 'lucide-react';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
+const API_URL = 'http://localhost:3001/api';
 
 export default function LoginScreen({ onLogin }) {
   const [isRegister, setIsRegister] = useState(false);
