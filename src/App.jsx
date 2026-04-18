@@ -357,15 +357,17 @@ export default function App() {
   const deleteProgress = async (id) => { await apiDelete(`/progress_snapshots/${id}`); fetchData(); };
 
   const handleDietUpload = async (e) => {
-    const f = e.target.files[0]; if (!f) return; setIsImportingDiet(true); showToast("Extraindo via OpenAI...", "info");
+    const f = e.target.files[0]; if (!f) return; 
+    if (f.size > 20 * 1024 * 1024) { showToast('Imagem muito grande', 'error'); return; }
+    setIsImportingDiet(true); showToast("Extraindo via OpenAI...", "info");
     try {
       const b64 = await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result.split(',')[1]); r.readAsDataURL(f); });
       const res = await apiPost('/analyze_diet', { imageBase64: b64 });
       const md = await res.json();
-      if (md.error) throw new Error();
+      if (md.error) throw new Error(md.error);
       await apiPost('/diet_plan', { target_calories: md.target_calories||md.targetCalories, target_protein: md.target_protein||md.targetProtein, target_carbs: md.target_carbs||md.targetCarbs, target_fat: md.target_fat||md.targetFat, meals_json: md.meals, updated_at: Date.now() });
       showToast("Dieta analisada com sucesso!"); fetchData();
-    } catch(err) { showToast("Erro ao ler dieta.", "error"); console.error(err); }
+    } catch(err) { showToast(err.message || "Erro ao ler dieta, envie uma FOTO válida.", "error"); console.error(err); }
     setIsImportingDiet(false); if (dietInputRef.current) dietInputRef.current.value = "";
   };
 
@@ -399,7 +401,7 @@ export default function App() {
             </div>
             {currentView === 'diet' && (
               <div>
-                <input type="file" accept="application/pdf,image/*" className="hidden" ref={dietInputRef} onChange={handleDietUpload} />
+                <input type="file" accept="image/*" className="hidden" ref={dietInputRef} onChange={handleDietUpload} />
                 <button onClick={() => dietInputRef.current?.click()} className="p-3 bg-rose-500/10 text-rose-400 rounded-full hover:bg-rose-500/20 active:scale-95 transition-all shadow-inner">
                   {isImportingDiet ? <Loader2 size={22} className="animate-spin"/> : <FileText size={22}/>}
                 </button>
@@ -466,6 +468,39 @@ export default function App() {
               <div className="flex justify-between text-xs font-bold mb-2"><span className="text-purple-400">Gord.</span><span className="text-slate-300">{todaysMacros.fat}g</span></div>
               <div className="h-2 w-full bg-slate-800/50 rounded-full overflow-hidden shadow-inner"><div className="h-full bg-gradient-to-r from-purple-600 to-fuchsia-400 rounded-full" style={{ width: `${Math.min(100, (todaysMacros.fat/targets.fat)*100)}%` }}></div></div>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-4 pt-4">
+        <h2 className="text-[10px] font-black text-slate-500 uppercase tracking-widest px-2 mb-1 flex items-center gap-1.5"><Activity size={14}/> Balanço Diário (Efeito do Treino)</h2>
+        <div className="glass-pane p-6 rounded-[2rem] shadow-xl border border-white/5 relative overflow-hidden group">
+          <div className="flex justify-between text-center relative z-10">
+            <div><p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mb-1">Ingerido</p><p className="text-2xl font-black text-rose-400">{todaysMacros.calories}</p></div>
+            <div className="text-slate-600 font-black mt-4">-</div>
+            <div><p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mb-1">Treino</p><p className="text-2xl font-black text-emerald-400">{caloriesBurned}</p></div>
+            <div className="text-slate-600 font-black mt-4">=</div>
+            <div>
+              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mb-1">Saldo</p>
+              <p className="text-2xl font-black text-white">{todaysMacros.calories - caloriesBurned}</p>
+            </div>
+          </div>
+          <p className="text-[10px] font-medium text-slate-500 text-center mt-6">* Treino: gasto estimado em 15 kcal por série registrada.<br/>🔥 Saldo Controlado: Ótimo para definição/manutenção.</p>
+        </div>
+      </div>
+
+      <div className="space-y-4 pt-4">
+        <h2 className="text-[10px] font-black text-slate-500 uppercase tracking-widest px-2 mb-1">Desempenho</h2>
+        <div className="grid grid-cols-2 gap-4">
+          <div className="glass-pane p-5 rounded-[2rem] border border-indigo-500/20 shadow-lg relative overflow-hidden group">
+            <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-500/10 rounded-full blur-2xl -mr-10 -mt-10"></div>
+            <p className="text-xs font-bold text-indigo-400 flex items-center gap-1 mb-2 relative z-10"><Flame size={14}/> Sequência</p>
+            <p className="text-3xl font-black text-white relative z-10">{stats.streak}<span className="text-xs font-semibold text-slate-500 ml-1">dias seguidos</span></p>
+          </div>
+          <div className="glass-pane p-5 rounded-[2rem] border border-emerald-500/20 shadow-lg relative overflow-hidden">
+             <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-500/10 rounded-full blur-2xl -mr-10 -mt-10"></div>
+             <p className="text-xs font-bold text-emerald-400 flex items-center gap-1 mb-2 relative z-10"><Calendar size={14}/> Este Mês</p>
+             <p className="text-3xl font-black text-white relative z-10">{totalSetsToday}<span className="text-xs font-semibold text-slate-500 ml-1">séries hoje</span></p>
           </div>
         </div>
       </div>

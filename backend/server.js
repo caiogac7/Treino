@@ -12,7 +12,7 @@ const jwt = require('jsonwebtoken');
 
 const app = express();
 app.use(cors());
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '50mb' }));
 
 const sql = neon(process.env.DATABASE_URL);
 const PORT = process.env.PORT || 3001;
@@ -303,7 +303,7 @@ app.post('/api/analyze_meal', authenticateToken, async (req, res) => {
         const systemPrompt = `Você é um nutricionista calculando macros. Nunca retorne 0 para calorias se houver nutriente. Retorne APENAS JSON VÁLIDO: { "calories": 450, "protein": 30, "carbs": 40, "fat": 15, "summary": "Resumo curto" }`;
         const result = await callOpenAIVision(systemPrompt, imageBase64 ? [imageBase64] : [], promptText);
         res.json(result);
-    } catch (e) { res.status(500).json({ error: e.message }); }
+    } catch (e) { console.error('Analyze Meal Error:', e); res.status(500).json({ error: e.message }); }
 });
 
 app.post('/api/analyze_routine', authenticateToken, async (req, res) => {
@@ -312,7 +312,7 @@ app.post('/api/analyze_routine', authenticateToken, async (req, res) => {
         const systemPrompt = `Estraia o plano de treino destas imagens. Retorne ESTRITAMENTE em JSON VÁLIDO: { "name": "Nome Treino", "focus": "Peito", "exercises": [{ "name": "Supino Reto", "sets": "3", "reps": "10 a 12" }] }`;
         const result = await callOpenAIVision(systemPrompt, imagesBase64 || [], "Identifique a ficha e exercícios.");
         res.json(result);
-    } catch (e) { res.status(500).json({ error: e.message }); }
+    } catch (e) { console.error('Analyze Routine Error:', e); res.status(500).json({ error: e.message }); }
 });
 
 app.post('/api/analyze_diet', authenticateToken, async (req, res) => {
@@ -321,7 +321,7 @@ app.post('/api/analyze_diet', authenticateToken, async (req, res) => {
         const systemPrompt = `Extraia dados da dieta das imagens. Retorne ESTRITAMENTE em JSON VÁLIDO: { "target_calories": 2000, "target_protein": 150, "target_carbs": 200, "target_fat": 60, "meals": [{"name": "Café", "details": "2 ovos"}] }`;
         const result = await callOpenAIVision(systemPrompt, imageBase64 ? [imageBase64] : [], "Extraia as informações do plano alimentar.");
         res.json(result);
-    } catch (e) { res.status(500).json({ error: e.message }); }
+    } catch (e) { console.error('Analyze Diet Error:', e); res.status(500).json({ error: e.message }); }
 });
 
 app.listen(PORT, () => {
