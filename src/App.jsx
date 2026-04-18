@@ -1,0 +1,801 @@
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { 
+  Flame, Droplets, Apple, Dumbbell, Calendar, 
+  History, Activity, CheckCircle2, ChevronRight, 
+  Play, LayoutDashboard, Save,
+  UtensilsCrossed, Award, ImageOff, Camera, Loader2, Trash2,
+  Images, FileText, PieChart, Send, X, ArrowLeft, Upload,
+  Heart, Edit2, Edit3, AlertTriangle, RefreshCw, Plus, Target
+} from 'lucide-react';
+import LoginScreen from './Login';
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
+
+// --- BANCO DE GIFS DE EXERCÍCIO ---
+const exerciseDatabase = {
+  'supino_reto': { name: 'Supino Reto', gif: 'https://placehold.co/600x400/1e293b/818cf8?text=GIF:+Supino+Reto' },
+  'supino_inclinado': { name: 'Supino Inclinado', gif: 'https://placehold.co/600x400/1e293b/818cf8?text=GIF:+Supino+Inclinado' },
+  'crucifixo': { name: 'Crucifixo', gif: 'https://placehold.co/600x400/1e293b/818cf8?text=GIF:+Crucifixo' },
+  'desenvolvimento': { name: 'Desenvolvimento', gif: 'https://placehold.co/600x400/1e293b/818cf8?text=GIF:+Desenvolvimento' },
+  'elevacao_lateral': { name: 'Elevação Lateral', gif: 'https://placehold.co/600x400/1e293b/818cf8?text=GIF:+Elevacao+Lateral' },
+  'triceps_polia': { name: 'Tríceps na Polia', gif: 'https://placehold.co/600x400/1e293b/818cf8?text=GIF:+Triceps+Polia' },
+  'triceps_testa': { name: 'Tríceps Testa', gif: 'https://placehold.co/600x400/1e293b/818cf8?text=GIF:+Triceps+Testa' }
+};
+
+// --- FRASES MOTIVACIONAIS DIÁRIAS ---
+const MOTIVATIONAL_QUOTES = [
+  "Um dia de cada vez. A jornada de mil milhas começa com um único passo.",
+  "O sucesso é a soma de pequenos esforços repetidos dia após dia.",
+  "Sua nova vida vai custar a sua velha vida. E vai valer a pena.",
+  "A maior glória não é nunca cair, mas levantar-se sempre que caímos.",
+  "Você é muito mais forte do que a sua melhor desculpa.",
+  "O que o ontem tirou de nós, o hoje nos dá a chance de reconstruir.",
+  "A recuperação é uma jornada, não um destino. Aproveite o caminho.",
+  "Foque em onde você quer chegar, não no que você está deixando para trás.",
+  "O progresso não é linear, mas cada passo à frente conta.",
+  "A dor da disciplina pesa gramas, a dor do arrependimento pesa toneladas."
+];
+
+// Helpers Globais
+const getToday = () => new Date().toLocaleDateString('en-CA');
+const getYesterday = () => { const d = new Date(); d.setDate(d.getDate() - 1); return d.toLocaleDateString('en-CA'); };
+
+const getTodayString = () => {
+  const d = new Date();
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+const getTimestampFromDateString = (dateStr) => {
+  if (!dateStr) return Date.now();
+  const [year, month, day] = dateStr.split('-').map(Number);
+  return new Date(year, month - 1, day).getTime();
+};
+
+const calculateDaysSober = (startDateTs, nowTs) => {
+  if (!startDateTs) return 0;
+  const start = new Date(startDateTs); start.setHours(0, 0, 0, 0);
+  const current = new Date(nowTs); current.setHours(0, 0, 0, 0);
+  const diffDays = Math.floor((current.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+  return diffDays > 0 ? diffDays : 0;
+};
+
+const findGifForExercise = (exerciseName) => {
+  const normalize = (str) => str.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  const searchName = normalize(exerciseName);
+  for (const key in exerciseDatabase) {
+    const dbName = normalize(exerciseDatabase[key].name);
+    if (searchName.includes(dbName) || dbName.includes(searchName)) return exerciseDatabase[key].gif;
+  }
+  return 'https://placehold.co/600x400/1e293b/475569?text=Sem+GIF';
+};
+
+// --- UI Components ---
+const MediaViewer = ({ src, alt }) => {
+  const [hasError, setHasError] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  return (
+    <div className="w-full h-full relative flex items-center justify-center glass-pane rounded-[2rem] overflow-hidden group">
+      {isLoading && !hasError && <Activity className="absolute text-indigo-400 animate-spin" size={32} />}
+      {hasError ? (
+        <div className="flex flex-col items-center text-slate-500 p-4 text-center">
+          <ImageOff size={40} className="mb-2 opacity-50" /><p className="text-sm font-medium">Sem imagem vinculada.</p>
+        </div>
+      ) : (
+        <>
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-transparent z-10 opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
+            <img src={src} alt={alt} className={`w-full h-full object-cover transition-all duration-700 ${isLoading ? 'scale-110 blur-md opacity-0' : 'scale-100 blur-0 opacity-100 group-hover:scale-105'}`} onLoad={() => setIsLoading(false)} onError={() => { setHasError(true); setIsLoading(false); }} />
+        </>
+      )}
+    </div>
+  );
+};
+
+const Toast = ({ message, type, onClose }) => {
+  useEffect(() => { const timer = setTimeout(onClose, 4000); return () => clearTimeout(timer); }, [onClose]);
+  const colors = type === 'error' ? 'bg-rose-500/20 border-rose-500/50 text-rose-200' : type === 'info' ? 'bg-blue-500/20 border-blue-500/50 text-blue-200' : 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200';
+  return <div className={`fixed top-safe left-1/2 -translate-x-1/2 z-[100] px-6 py-3.5 mt-4 rounded-2xl border backdrop-blur-xl animate-in slide-in-from-top-4 w-11/12 max-w-sm text-center shadow-2xl font-semibold tracking-wide ${colors}`}>{message}</div>;
+};
+
+// --- APP ---
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+  
+  // Navigation & UI States
+  const [currentView, setCurrentView] = useState('dashboard');
+  const [selectedRoutine, setSelectedRoutine] = useState(null);
+  const [selectedExercise, setSelectedExercise] = useState(null);
+  const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
+  const [isImportingDiet, setIsImportingDiet] = useState(false);
+  const [isCalculatingMeal, setIsCalculatingMeal] = useState(false);
+  
+  // Inputs
+  const [newLog, setNewLog] = useState({ weight: '', sets: '', reps: '' });
+  const [mealText, setMealText] = useState('');
+  const [mealFile, setMealFile] = useState(null);
+  const [mealPreview, setMealPreview] = useState(null);
+  
+  // Refs
+  const fileInputRef = useRef(null);
+  const dietInputRef = useRef(null);
+  const mealImageRef = useRef(null);
+
+  // Firestore Data (Treino e Dieta)
+  const [stats, setStats] = useState({ streak: 0, lastWorkoutDate: '', water: 0, waterDate: '' });
+  const [logs, setLogs] = useState([]); 
+  const [routines, setRoutines] = useState([]); 
+  const [foodLogs, setFoodLogs] = useState([]); 
+  const [dietPlan, setDietPlan] = useState(null); 
+  
+  // --- JORNADA (MÚLTIPLAS METAS) STATES ---
+  const [journeys, setJourneys] = useState([]);
+  const [selectedJourney, setSelectedJourney] = useState(null);
+  const [notes, setNotes] = useState([]);
+  const [newNote, setNewNote] = useState('');
+  const [now, setNow] = useState(Date.now());
+  const [inputDate, setInputDate] = useState(getTodayString());
+  const [newJourneyName, setNewJourneyName] = useState('');
+  
+  // Modals Jornada
+  const [showAddJourneyModal, setShowAddJourneyModal] = useState(false);
+  const [showEditDateModal, setShowEditDateModal] = useState(false);
+  const [showResetModal, setShowResetModal] = useState(false);
+
+  const showToast = (message, type = 'success') => setToast({ show: true, message, type });
+
+  // --- Relógio da Jornada ---
+  useEffect(() => {
+    const interval = setInterval(() => setNow(Date.now()), 60000); 
+    return () => clearInterval(interval);
+  }, []);
+
+  const handleLogout = () => {
+    localStorage.removeItem('@spice-fit-token');
+    setUser(null); setRoutines([]); setLogs([]); setFoodLogs([]); setJourneys([]); setDietPlan(null);
+  };
+
+  // --- BUSCAR DADOS DO BACKEND ---
+  const fetchData = async () => {
+    try {
+      const statsRes = await apiGet('/daily_stats');
+      if (statsRes.error && statsRes.error.includes('Token')) { handleLogout(); return; }
+      setStats({ streak: statsRes.streak || 0, lastWorkoutDate: statsRes.last_workout_date || '' });
+      
+      const logsRes = await apiGet('/workout_logs');
+      setLogs(logsRes.map(l => ({ id: l.id, exerciseId: l.exercise_id, weight: l.weight, sets: l.sets, reps: l.reps, date: l.date, createdAt: parseInt(l.created_at) })));
+      
+      const routinesRes = await apiGet('/routines');
+      setRoutines(routinesRes.map(r => ({ id: r.id, name: r.name, focus: r.focus, exercises: typeof r.exercises_json === 'string' ? JSON.parse(r.exercises_json) : r.exercises_json, createdAt: parseInt(r.created_at) })));
+      
+      const foodRes = await apiGet('/food_logs');
+      setFoodLogs(foodRes.map(f => ({ id: f.id, date: f.date, summary: f.summary, calories: f.calories, protein: f.protein, carbs: f.carbs, fat: f.fat })));
+      
+      const dietRes = await apiGet('/diet_plan');
+      if(dietRes && dietRes.target_calories) setDietPlan({ targetCalories: dietRes.target_calories, targetProtein: dietRes.target_protein, targetCarbs: dietRes.target_carbs, targetFat: dietRes.target_fat, meals: typeof dietRes.meals_json === 'string' ? JSON.parse(dietRes.meals_json) : dietRes.meals_json });
+      else setDietPlan(null);
+      
+      const journeysRes = await apiGet('/journeys');
+      setJourneys(journeysRes.map(j => ({ id: j.id, name: j.name, startDate: parseInt(j.start_date), createdAt: parseInt(j.created_at) })));
+      
+      const notesRes = await apiGet('/journey_notes');
+      setNotes(notesRes.map(n => ({ id: n.id, journeyId: n.journey_id, text: n.text, isSystemNote: n.is_system_note, createdAt: parseInt(n.created_at) })));
+    } catch(e) { console.error("Erro na busca de dados REST", e); }
+  };
+
+  useEffect(() => {
+    const tk = localStorage.getItem('@spice-fit-token');
+    if (tk) {
+      setUser({ token: tk });
+      fetchData().then(() => setLoading(false));
+    } else {
+      setLoading(false);
+    }
+  }, [user?.token]);
+
+  // --- JORNADA LÓGICA (MÚLTIPLAS METAS) ---
+  const quoteOfTheDay = useMemo(() => {
+    const today = new Date(now);
+    const startOfYear = new Date(today.getFullYear(), 0, 0);
+    const dayOfYear = Math.floor((today - startOfYear) / (1000 * 60 * 60 * 24));
+    return MOTIVATIONAL_QUOTES[dayOfYear % MOTIVATIONAL_QUOTES.length];
+  }, [now]);
+
+  const currentJourneyNotes = useMemo(() => {
+    if (!selectedJourney) return [];
+    return notes.filter(n => n.journeyId === selectedJourney.id);
+  }, [notes, selectedJourney]);
+
+  const apiHeaders = () => ({ 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('@spice-fit-token')}` });
+  const apiGet = async (path) => fetch(`${API_URL}${path}`, { headers: apiHeaders() }).then(r=>r.json());
+  const apiPost = async (path, body) => fetch(`${API_URL}${path}`, { method: 'POST', headers: apiHeaders(), body: JSON.stringify(body) });
+  const apiPut = async (path, body) => fetch(`${API_URL}${path}`, { method: 'PUT', headers: apiHeaders(), body: JSON.stringify(body) });
+  const apiDelete = async (path) => fetch(`${API_URL}${path}`, { method: 'DELETE', headers: apiHeaders() });
+
+  const handleAddJourney = async () => {
+    if (!user || !newJourneyName.trim()) return;
+    try {
+      await apiPost('/journeys', { id: `journey_${Date.now()}`, name: newJourneyName.trim(), start_date: getTimestampFromDateString(inputDate), created_at: Date.now() });
+      setShowAddJourneyModal(false); setNewJourneyName(''); setInputDate(getTodayString()); showToast("Nova Meta Criada com Sucesso!");
+      fetchData();
+    } catch (e) {}
+  };
+
+  const handleEditStartDate = async () => {
+    if (!user || !selectedJourney) return;
+    try {
+      await apiPut(`/journeys/${selectedJourney.id}`, { start_date: getTimestampFromDateString(inputDate) });
+      setSelectedJourney({...selectedJourney, startDate: getTimestampFromDateString(inputDate)});
+      setShowEditDateModal(false); showToast("Data ajustada!"); fetchData();
+    } catch (e) {}
+  };
+
+  const handleConfirmReset = async () => {
+    if (!user || !selectedJourney) return;
+    try {
+      const todayTs = getTimestampFromDateString(getTodayString());
+      await apiPut(`/journeys/${selectedJourney.id}`, { start_date: todayTs });
+      await apiPost('/journey_notes', { id: `note_${Date.now()}`, journey_id: selectedJourney.id, text: "Tive um recaída e reiniciei minha contagem. Reconhecer é o primeiro passo para recomeçar mais forte!", is_system_note: true, created_at: Date.now() });
+      setSelectedJourney({...selectedJourney, startDate: todayTs});
+      setShowResetModal(false); setInputDate(getTodayString()); showToast("Jornada reiniciada, força!", "info");
+      fetchData();
+    } catch (e) {}
+  };
+
+  const handleDeleteJourney = async (id, e) => {
+    e.stopPropagation(); if (!user) return;
+    await apiDelete(`/journeys/${id}`); showToast("Meta excluída.", "error"); fetchData();
+  };
+
+  const handleAddNote = async () => {
+    if (!user || !newNote.trim() || !selectedJourney) return;
+    try {
+      await apiPost('/journey_notes', { id: `note_${Date.now()}`, journey_id: selectedJourney.id, text: newNote.trim(), is_system_note: false, created_at: Date.now() });
+      setNewNote(''); fetchData();
+    } catch (e) {}
+  };
+
+  // --- Resto das Funções ---
+  const updateStats = async (updates) => {
+    if (!user) return;
+    await apiPost('/daily_stats', { streak: updates.streak || stats.streak, last_workout_date: updates.lastWorkoutDate || stats.lastWorkoutDate });
+    fetchData();
+  };
+
+  const handleSaveLog = async (e) => {
+    e.preventDefault();
+    if (!user || !newLog.weight || !selectedExercise) return;
+    const today = getToday();
+    await apiPost('/workout_logs', { id: `wlog_${Date.now()}`, exercise_id: selectedExercise.id, weight: Number(newLog.weight), sets: Number(newLog.sets) || 0, reps: Number(newLog.reps) || 0, date: today, created_at: Date.now() });
+    if (stats.lastWorkoutDate !== today) {
+      let newStreak = stats.streak || 0;
+      newStreak = (stats.lastWorkoutDate === getYesterday()) ? newStreak + 1 : 1;
+      updateStats({ streak: newStreak, lastWorkoutDate: today });
+    }
+    showToast("Série guardada!"); fetchData();
+  };
+
+  const handleCalculateMeal = async (e) => {
+    e.preventDefault();
+    if ((!mealText.trim() && !mealFile) || !user) return;
+    setIsCalculatingMeal(true);
+    try {
+      const bodyParams = { mealText: mealText.trim() || "" };
+      if (mealFile) {
+        bodyParams.imageBase64 = await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result.split(',')[1]); r.readAsDataURL(mealFile); });
+      }
+      const res = await apiPost('/analyze_meal', bodyParams);
+      const mealData = await res.json();
+      if(mealData.error) throw new Error();
+      await apiPost('/food_logs', { id: `flog_${Date.now()}`, date: getToday(), original_text: mealText || "Adicionado por foto", ...mealData, created_at: Date.now() });
+      setMealText(''); setMealFile(null); setMealPreview(null); showToast(`${mealData.summary} guardado!`); fetchData();
+    } catch (err) { showToast("Não entendi o prato.", "error"); console.error(err); }
+    setIsCalculatingMeal(false);
+  };
+
+  const handleRoutineUpload = async (e) => {
+    const files = Array.from(e.target.files); if (!files.length) return; setIsImportingDiet(true); showToast("Processando via GPT-4o...", "info");
+    try {
+      const imagesBase64 = [];
+      for (const f of files) {
+        imagesBase64.push(await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result.split(',')[1]); r.readAsDataURL(f); }));
+      }
+      const res = await apiPost('/analyze_routine', { imagesBase64 });
+      const md = await res.json();
+      if(md.error) throw new Error();
+      
+      await apiPost('/routines', { id: `rout_${Date.now()}`, name: md.name || "Novo Treino", focus: md.focus || "", created_at: Date.now(), exercises_json: md.exercises.map((ex, i) => ({ id: `ex_${Date.now()}_${i}`, name: ex.name, defaultSets: parseInt(ex.sets) || 3, defaultReps: parseInt(ex.reps) || 12, repsString: ex.reps })) });
+      showToast("Ficha de treino importada de foto!"); fetchData();
+    } catch(err) { showToast("Falha na importação.", "error"); }
+    setIsImportingDiet(false); if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const deleteRoutine = async (id, e) => { e.stopPropagation(); if (!user) return; await apiDelete(`/routines/${id}`); showToast("Treino excluído.", "error"); fetchData(); };
+  const deleteFoodLog = async (id) => { if (!user) return; await apiDelete(`/food_logs/${id}`); showToast("Refeição deletada.", "error"); fetchData(); };
+  const deleteNote = async (id) => { if (!user) return; await apiDelete(`/journey_notes/${id}`); showToast("Nota deletada.", "info"); fetchData(); };
+
+  const handleDietUpload = async (e) => {
+    const f = e.target.files[0]; if (!f) return; setIsImportingDiet(true); showToast("Extraindo via OpenAI...", "info");
+    try {
+      const b64 = await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result.split(',')[1]); r.readAsDataURL(f); });
+      const res = await apiPost('/analyze_diet', { imageBase64: b64 });
+      const md = await res.json();
+      if (md.error) throw new Error();
+      await apiPost('/diet_plan', { target_calories: md.target_calories||md.targetCalories, target_protein: md.target_protein||md.targetProtein, target_carbs: md.target_carbs||md.targetCarbs, target_fat: md.target_fat||md.targetFat, meals_json: md.meals, updated_at: Date.now() });
+      showToast("Dieta analisada com sucesso!"); fetchData();
+    } catch(err) { showToast("Erro ao ler dieta.", "error"); console.error(err); }
+    setIsImportingDiet(false); if (dietInputRef.current) dietInputRef.current.value = "";
+  };
+
+  // --- Variáveis Computadas Diárias ---
+  const todayStr = getToday();
+  const todaysFoodLogs = foodLogs.filter(log => log.date === todayStr);
+  const todaysMacros = todaysFoodLogs.reduce((acc, curr) => ({ calories: acc.calories + (curr.calories || 0), protein: acc.protein + (curr.protein || 0), carbs: acc.carbs + (curr.carbs || 0), fat: acc.fat + (curr.fat || 0) }), { calories: 0, protein: 0, carbs: 0, fat: 0 });
+  const targets = { calories: dietPlan?.targetCalories || 2000, protein: dietPlan?.targetProtein || 150, carbs: dietPlan?.targetCarbs || 200, fat: dietPlan?.targetFat || 60 };
+  const calProgress = Math.min(100, Math.round((todaysMacros.calories / targets.calories) * 100)) || 0;
+
+  const todaysLogs = logs.filter(log => log.date.startsWith(todayStr));
+  const totalSetsToday = todaysLogs.reduce((acc, log) => acc + (Number(log.sets) || 0), 0);
+  const caloriesBurned = totalSetsToday * 15;
+
+  // --- HEADER DINÂMICO ---
+  const renderHeader = () => {
+    if (['dashboard', 'routines', 'diet', 'journey_list'].includes(currentView)) {
+      return (
+        <div className="pt-8 pb-5 px-6 flex justify-between items-center bg-slate-950/80 backdrop-blur-3xl sticky top-0 z-40 border-b border-white/5">
+          <div className="relative flex items-center gap-3">
+            <h1 className="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 relative">
+              {currentView === 'dashboard' && 'Visão Geral'}
+              {currentView === 'routines' && 'Treinos'}
+              {currentView === 'diet' && 'Nutrição'}
+              {currentView === 'journey_list' && 'Minhas Metas'}
+            </h1>
+            <button onClick={handleLogout} className="text-[9px] font-black uppercase tracking-widest text-red-500 bg-red-500/10 border border-red-500/20 px-2.5 py-1.5 rounded-lg hover:bg-red-500/20">Sair</button>
+          </div>
+          {currentView === 'diet' && (
+            <div>
+              <input type="file" accept="application/pdf,image/*" className="hidden" ref={dietInputRef} onChange={handleDietUpload} />
+              <button onClick={() => dietInputRef.current?.click()} className="p-3 bg-rose-500/10 text-rose-400 rounded-full hover:bg-rose-500/20 active:scale-95 transition-all shadow-inner">
+                {isImportingDiet ? <Loader2 size={22} className="animate-spin"/> : <FileText size={22}/>}
+              </button>
+            </div>
+          )}
+        </div>
+      );
+    }
+    return (
+      <div className="pt-8 pb-5 px-4 bg-slate-950/80 backdrop-blur-3xl sticky top-0 z-40 border-b border-white/5 shadow-2xl flex items-center gap-4">
+        <button onClick={() => {
+          if (currentView === 'workout_day') setCurrentView('routines');
+          if (currentView === 'exercise_detail') setCurrentView('workout_day');
+          if (currentView === 'journey_detail') setCurrentView('journey_list');
+        }} className="flex items-center gap-2 glass-button text-slate-300 px-4 py-2.5 rounded-2xl transition-all hover:text-white active:scale-95 font-semibold">
+          <ArrowLeft size={20} /> Voltar
+        </button>
+        <div className="flex-1 overflow-hidden pr-4">
+          <h2 className="text-white font-black truncate text-xl uppercase tracking-wider">
+            {currentView === 'workout_day' ? selectedRoutine?.name : currentView === 'journey_detail' ? selectedJourney?.name : selectedExercise?.name}
+          </h2>
+        </div>
+      </div>
+    );
+  };
+
+  // --- TELAS BASE ---
+  const renderDashboard = () => (
+    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
+      <div>
+        <div className="flex items-center gap-2 mb-3 px-2 text-indigo-400">
+            <PieChart size={18} /><h2 className="text-xs font-bold uppercase tracking-widest text-slate-400">Resumo de Hoje</h2>
+        </div>
+        <div className="glass-pane rounded-[2rem] p-7 shadow-2xl relative overflow-hidden group">
+          <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-500/10 rounded-full blur-3xl -mr-10 -mt-10"></div>
+          <div className="flex justify-between items-end mb-6 relative z-10">
+            <div>
+              <p className="text-slate-400 text-sm font-semibold mb-1">Calorias Ingeridas</p>
+              <div className="flex items-baseline gap-2">
+                  <p className="text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-rose-400 to-orange-400">{todaysMacros.calories}</p>
+                  <span className="text-sm font-bold text-slate-500">/ {targets.calories} kcal</span>
+              </div>
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-5 pt-5 border-t border-white/5 relative z-10">
+            <div>
+              <div className="flex justify-between text-xs font-bold mb-2"><span className="text-blue-400">Prot.</span><span className="text-slate-300">{todaysMacros.protein}g</span></div>
+              <div className="h-2 w-full bg-slate-800/50 rounded-full overflow-hidden shadow-inner"><div className="h-full bg-gradient-to-r from-blue-600 to-cyan-400 rounded-full" style={{ width: `${Math.min(100, (todaysMacros.protein/targets.protein)*100)}%` }}></div></div>
+            </div>
+            <div>
+              <div className="flex justify-between text-xs font-bold mb-2"><span className="text-amber-400">Carb.</span><span className="text-slate-300">{todaysMacros.carbs}g</span></div>
+              <div className="h-2 w-full bg-slate-800/50 rounded-full overflow-hidden shadow-inner"><div className="h-full bg-gradient-to-r from-amber-600 to-yellow-400 rounded-full" style={{ width: `${Math.min(100, (todaysMacros.carbs/targets.carbs)*100)}%` }}></div></div>
+            </div>
+            <div>
+              <div className="flex justify-between text-xs font-bold mb-2"><span className="text-purple-400">Gord.</span><span className="text-slate-300">{todaysMacros.fat}g</span></div>
+              <div className="h-2 w-full bg-slate-800/50 rounded-full overflow-hidden shadow-inner"><div className="h-full bg-gradient-to-r from-purple-600 to-fuchsia-400 rounded-full" style={{ width: `${Math.min(100, (todaysMacros.fat/targets.fat)*100)}%` }}></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderRoutines = () => (
+    <div className="space-y-6 pb-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <div className="glass-pane rounded-[2rem] p-8 text-center shadow-xl relative overflow-hidden group">
+        <div className="absolute top-0 left-0 w-32 h-32 bg-indigo-500/10 rounded-full blur-3xl -ml-10 -mt-10 group-hover:bg-indigo-500/20 transition-all"></div>
+        <Upload className="mx-auto text-indigo-400 mb-4 group-hover:scale-110 transition-transform" size={40} />
+        <h3 className="text-white font-black text-xl mb-2">Importar do Google Keep</h3>
+        <p className="text-slate-400 text-sm mb-6 max-w-[200px] mx-auto leading-relaxed">Faça upload de fotos das suas fichas de treino antigas para o app.</p>
+        <input type="file" accept="image/*" multiple className="hidden" ref={fileInputRef} onChange={handleRoutineUpload} />
+        <button onClick={() => fileInputRef.current?.click()} disabled={isImportingDiet} className="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-black py-4 rounded-xl active:scale-95 transition-all shadow-[0_0_20px_rgba(99,102,241,0.3)] disabled:opacity-50 tracking-wide">
+          {isImportingDiet ? 'Lendo imagens com I.A...' : 'Subir Imagens da Ficha'}
+        </button>
+      </div>
+
+      <div className="space-y-4 pt-4">
+        <h2 className="text-xs font-bold text-slate-500 uppercase tracking-widest px-2 mb-2"><LayoutDashboard size={14} className="inline mr-1 text-indigo-500" /> Suas Fichas Salvas</h2>
+        {routines.map(routine => (
+          <div key={routine.id} className="relative group">
+            <button onClick={() => { setSelectedRoutine(routine); setCurrentView('workout_day'); }} className="w-full glass-pane p-5 rounded-[2rem] flex items-center justify-between transition-all duration-300 active:scale-[0.98] border border-white/5 hover:border-indigo-500/40 hover:shadow-[0_0_20px_rgba(99,102,241,0.1)] group">
+              <div className="flex-1 text-left">
+                <h3 className="text-xl font-black text-white mb-0.5 tracking-wide">{routine.name}</h3>
+                <span className="text-xs font-bold text-indigo-400/80 uppercase tracking-widest">{routine.focus}</span>
+              </div>
+              <ChevronRight size={20} className="text-slate-500 group-hover:text-indigo-400 transition-colors" />
+            </button>
+            <button onClick={(e) => deleteRoutine(routine.id, e)} className="absolute top-1/2 right-4 -translate-y-1/2 p-3.5 text-slate-500 hover:text-red-400 transition-all opacity-0 group-hover:opacity-100 bg-slate-950/80 backdrop-blur-md rounded-2xl hover:scale-110 active:scale-95 shadow-xl border border-white/5"><Trash2 size={18} /></button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
+  const renderWorkoutDay = () => (
+    <div className="space-y-4 pb-10 animate-in slide-in-from-right-8 duration-500">
+      {selectedRoutine?.exercises?.map((exercise, idx) => {
+        const isDoneToday = logs.some(log => log.exerciseId === exercise.id && log.date.includes(getToday()));
+        return (
+          <button key={exercise.id} onClick={() => { setSelectedExercise(exercise); setNewLog({ weight: '', sets: exercise.defaultSets, reps: exercise.defaultReps }); setCurrentView('exercise_detail'); }} className="w-full group relative overflow-hidden glass-pane p-5 rounded-[2rem] flex items-center gap-5 text-left transition-all active:scale-[0.98] border border-white/5 hover:border-indigo-500/30">
+            <div className={`w-14 h-14 shrink-0 rounded-2xl flex items-center justify-center font-black text-lg transition-colors shadow-inner relative z-10 ${isDoneToday ? 'bg-gradient-to-br from-emerald-400 to-emerald-600 text-emerald-950' : 'bg-slate-800/80 border border-white/5 text-white group-hover:bg-slate-700'}`}>
+              <span className="drop-shadow-sm">{idx + 1}</span>
+            </div>
+            <div className="flex-1 relative z-10">
+              <h4 className={`font-bold text-lg mb-0.5 ${isDoneToday ? 'text-slate-300' : 'text-white'} group-hover:text-indigo-300 transition-colors`}>{exercise.name}</h4>
+              <p className="text-xs font-semibold text-slate-500">{exercise.defaultSets} Séries • {exercise.repsString || exercise.defaultReps} Reps</p>
+            </div>
+            <div className="relative z-10">
+              {isDoneToday ? <CheckCircle2 className="text-emerald-400 drop-shadow-[0_0_8px_rgba(52,211,153,0.5)]" size={24} /> : <Play className="text-indigo-500/50 group-hover:text-indigo-400 transition-colors" size={24} />}
+            </div>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const renderExerciseDetail = () => {
+    if (!selectedExercise) return null;
+    const exerciseLogs = logs.filter(log => log.exerciseId === selectedExercise.id);
+    const pr = exerciseLogs.reduce((max, log) => log.weight > max ? log.weight : max, 0);
+
+    return (
+      <div className="space-y-8 pb-10 animate-in slide-in-from-bottom-8 duration-500">
+        <div className="aspect-video w-full rounded-[2rem] shadow-2xl relative">
+          <MediaViewer src={findGifForExercise(selectedExercise.name)} alt={selectedExercise.name} />
+          {pr > 0 && (
+            <div className="absolute top-4 right-4 bg-yellow-500/20 backdrop-blur-md border border-yellow-500/50 text-yellow-300 px-4 py-2 rounded-2xl font-black flex items-center gap-2 shadow-2xl animate-in zoom-in">
+              <Award size={18} className="text-yellow-400" /> PR: {pr}kg
+            </div>
+          )}
+        </div>
+
+        <div className="glass-pane p-7 rounded-[2rem] shadow-xl border border-indigo-500/20 relative overflow-hidden">
+          <div className="absolute inset-0 bg-gradient-to-br from-indigo-500/5 via-transparent to-transparent"></div>
+          <form onSubmit={handleSaveLog} className="relative z-10 space-y-6">
+            <div className="grid grid-cols-3 gap-4">
+              <div>
+                <label className="text-[10px] text-indigo-300 block text-center uppercase font-black tracking-widest mb-2">Carga</label>
+                <div className="relative">
+                  <input type="number" value={newLog.weight} onChange={(e) => setNewLog({ ...newLog, weight: e.target.value })} className="w-full bg-slate-950/80 border border-white/10 focus:border-indigo-500 rounded-2xl py-3 px-2 text-white text-center font-black text-xl outline-none shadow-inner transition-colors" placeholder="0" />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-500">kg</span>
+                </div>
+              </div>
+              <div>
+                <label className="text-[10px] text-slate-400 block text-center uppercase font-black tracking-widest mb-2">Séries</label>
+                <input type="number" value={newLog.sets} onChange={(e) => setNewLog({ ...newLog, sets: e.target.value })} className="w-full bg-slate-950/80 border border-white/10 focus:border-indigo-500 rounded-2xl py-3 text-white text-center font-black text-xl outline-none shadow-inner transition-colors" />
+              </div>
+              <div>
+                <label className="text-[10px] text-slate-400 block text-center uppercase font-black tracking-widest mb-2">Reps</label>
+                <input type="number" value={newLog.reps} onChange={(e) => setNewLog({ ...newLog, reps: e.target.value })} className="w-full bg-slate-950/80 border border-white/10 focus:border-indigo-500 rounded-2xl py-3 text-white text-center font-black text-xl outline-none shadow-inner transition-colors" />
+              </div>
+            </div>
+            <button type="submit" disabled={!newLog.weight} className="w-full bg-indigo-500 hover:bg-indigo-400 text-white py-4 rounded-xl font-black uppercase tracking-widest text-sm transition-all shadow-[0_0_20px_rgba(99,102,241,0.3)] active:scale-95 disabled:opacity-30 disabled:shadow-none flex items-center justify-center gap-2">
+              <Save size={18} /> Salvar Série
+            </button>
+          </form>
+        </div>
+
+        <div className="space-y-4 pt-2">
+          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest px-2 mb-2 flex items-center gap-2"><History size={14} className="text-indigo-400" /> Histórico deste Exercício</h3>
+          {exerciseLogs.map(log => (
+            <div key={log.id} className="glass-pane p-5 rounded-2xl border border-white/5 flex items-center justify-between">
+              <div>
+                <p className="text-white font-black text-2xl drop-shadow-md">{log.weight} <span className="text-sm font-semibold text-slate-400 tracking-normal">kg</span></p>
+                <p className="text-[10px] uppercase tracking-widest font-bold text-slate-500 mt-1">{new Date(log.date).toLocaleDateString()} • {log.sets}x{log.reps}</p>
+              </div>
+              <CheckCircle2 className="text-indigo-400/50" size={32} />
+            </div>
+          ))}
+          {exerciseLogs.length === 0 && <p className="text-center text-slate-600 text-sm font-medium py-4">Nenhum registro ainda</p>}
+        </div>
+      </div>
+    );
+  };
+
+  const renderDiet = () => (
+    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-10">
+      {dietPlan && (
+        <div className="bg-gradient-to-br from-rose-950/40 via-orange-950/20 to-slate-950 border border-rose-500/20 rounded-[2rem] p-7 shadow-2xl relative overflow-hidden group">
+          <div className="absolute top-0 right-0 w-32 h-32 bg-rose-500/10 rounded-full blur-3xl -mr-10 -mt-10"></div>
+          <h3 className="text-rose-400 font-bold mb-2 text-xs uppercase tracking-widest flex items-center gap-2 relative z-10"><Apple size={14}/> Dieta Ativa</h3>
+          <p className="text-white text-3xl font-black mb-6 relative z-10">{dietPlan.targetCalories || 2000} <span className="text-base font-semibold text-rose-200">kcal alvo</span></p>
+          <div className="space-y-3 relative z-10">
+            {dietPlan.meals?.map((meal, idx) => (
+              <div key={idx} className="bg-slate-950/40 p-4 rounded-xl border border-white/5">
+                <h4 className="text-sm font-black text-rose-300">{meal.name}</h4>
+                <p className="text-xs text-slate-300 mt-1 leading-relaxed">{meal.details}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="glass-pane rounded-[2rem] p-6 shadow-2xl relative">
+        <h3 className="font-black text-white mb-5 flex items-center gap-3 text-sm uppercase tracking-widest text-slate-400"><span className="bg-rose-500/20 text-rose-400 p-2 rounded-xl"><UtensilsCrossed size={18}/></span> Diário de I.A</h3>
+        <form onSubmit={handleCalculateMeal}>
+          <div className="relative flex flex-col bg-slate-950/50 border border-white/10 rounded-3xl overflow-hidden shadow-inner focus-within:border-rose-400">
+            <textarea value={mealText} onChange={(e) => setMealText(e.target.value)} placeholder="O que você comeu? Descreva ou tire foto..." className="w-full bg-transparent p-5 text-white text-base focus:outline-none min-h-[120px] resize-none" />
+            <div className="flex items-center justify-between p-3 bg-white/5 border-t border-white/5 backdrop-blur-xl">
+              <input type="file" accept="image/*" className="hidden" ref={mealImageRef} onChange={(e) => { if (e.target.files[0]) setMealFile(e.target.files[0]) }} />
+              <button type="button" onClick={() => mealImageRef.current?.click()} className="flex items-center gap-2 px-4 py-2 text-sm text-slate-300 bg-white/5 hover:bg-white/10 rounded-xl transition-colors font-semibold">
+                <Camera size={18} className={mealFile ? "text-emerald-400" : "text-slate-400"} /> 
+                {mealFile ? 'Foto Pronta' : 'Tirar Foto'}
+              </button>
+              <button type="submit" disabled={isCalculatingMeal || (!mealText.trim() && !mealFile)} className="flex items-center gap-2 px-6 py-2.5 text-sm font-black bg-gradient-to-r from-rose-500 to-orange-500 text-white rounded-xl disabled:opacity-30">
+                {isCalculatingMeal ? <Loader2 className="animate-spin" size={18}/> : <><Send size={18} /> Calcular</>}
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      {todaysFoodLogs.length > 0 && (
+        <div className="space-y-3 pt-2">
+          <h2 className="text-xs font-bold text-slate-500 uppercase tracking-widest px-2 mb-2"><History size={14} className="inline mr-1 text-rose-400" /> Histórico de Hoje</h2>
+          {todaysFoodLogs.map(log => (
+            <div key={log.id} className="glass-pane rounded-[2rem] p-5 shadow-lg border border-white/5 flex items-center justify-between group">
+              <div>
+                <h4 className="font-black text-white text-lg leading-tight mb-1">{log.summary}</h4>
+                <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-rose-300">
+                  <span className="bg-rose-500/20 px-2 py-0.5 rounded-md">{log.calories} kcal</span>
+                  <span className="text-slate-400">•</span>
+                  <span>{log.protein}g P</span>
+                  <span className="text-slate-400">•</span>
+                  <span>{log.carbs}g C</span>
+                </div>
+              </div>
+              <button onClick={() => deleteFoodLog(log.id)} className="p-3 text-slate-500 hover:text-rose-400 transition-colors opacity-0 group-hover:opacity-100 bg-slate-900/50 rounded-2xl">
+                <Trash2 size={18} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+  // --- TELA DA JORNADA MÚLTIPLA ---
+  const renderJourneyList = () => (
+    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-10">
+      {/* ADD NEW GOAL BUTTON */}
+      <button onClick={() => { setInputDate(getTodayString()); setShowAddJourneyModal(true); }} className="w-full relative overflow-hidden group glass-pane rounded-[2rem] p-6 border-dashed border-2 border-emerald-500/30 hover:border-emerald-500 hover:bg-emerald-500/5 transition-all shadow-[0_0_15px_rgba(16,185,129,0.05)] active:scale-95 text-center flex flex-col items-center justify-center">
+        <div className="bg-emerald-500/20 p-4 rounded-full text-emerald-400 mb-3 group-hover:scale-110 transition-transform"><Plus size={32} /></div>
+        <h3 className="font-black text-white text-xl">Criar Nova Meta</h3>
+        <p className="text-sm text-slate-400 font-medium mt-1">Ex: Sem Álcool, Sem Doces, Foco 100%</p>
+      </button>
+
+      {/* METAS LIST */}
+      {journeys.length > 0 && (
+        <div className="space-y-4 pt-4">
+          <h2 className="text-xs font-bold text-slate-500 uppercase tracking-widest px-2 mb-2"><Target size={14} className="inline mr-1 text-emerald-500" /> Metas Ativas</h2>
+          {journeys.map((journey) => {
+            const days = calculateDaysSober(journey.startDate, now);
+            return (
+              <div key={journey.id} className="relative group">
+                <button onClick={() => { setSelectedJourney(journey); setCurrentView('journey_detail'); }} className="w-full glass-pane p-5 rounded-[2rem] flex items-center justify-between transition-all duration-300 active:scale-[0.98] border border-white/5 hover:border-emerald-500/40 hover:shadow-[0_0_20px_rgba(16,185,129,0.1)] group">
+                  <div className="flex items-center gap-5 text-left">
+                    <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-400/20 to-teal-500/20 flex flex-col items-center justify-center border border-emerald-500/20 group-hover:scale-110 transition-transform shadow-inner">
+                       <span className="text-emerald-400 text-2xl font-black leading-none drop-shadow-md">{days}</span>
+                       <span className="text-[9px] uppercase font-bold text-emerald-400/70 tracking-widest">Dias</span>
+                    </div>
+                    <div>
+                      <h3 className="text-xl font-black text-white mb-1 tracking-wide">{journey.name}</h3>
+                      <p className="text-xs font-bold text-slate-400">Iniciado em {new Date(journey.startDate).toLocaleDateString()}</p>
+                    </div>
+                  </div>
+                  <ChevronRight size={20} className="text-slate-500 group-hover:text-emerald-400 transition-colors" />
+                </button>
+                <button onClick={(e) => handleDeleteJourney(journey.id, e)} className="absolute top-1/2 right-4 -translate-y-1/2 p-3.5 text-slate-500 hover:text-red-400 transition-all opacity-0 group-hover:opacity-100 bg-slate-950/80 backdrop-blur-md rounded-2xl hover:scale-110 active:scale-95 shadow-xl border border-white/5"><Trash2 size={18} /></button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
+  const renderJourneyDetail = () => {
+    if (!selectedJourney) return null;
+    const daysSober = calculateDaysSober(selectedJourney.startDate, now);
+    
+    return (
+      <div className="space-y-6 animate-in slide-in-from-right-8 duration-500 pb-10">
+        {/* CARD PRINCIPAL */}
+        <div className="bg-gradient-to-br from-emerald-900/60 via-teal-900/40 to-slate-950 border border-emerald-500/30 rounded-[2rem] p-8 shadow-[0_0_40px_rgba(16,185,129,0.15)] relative overflow-hidden group text-center">
+          <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-500/10 rounded-full blur-3xl -mr-20 -mt-20"></div>
+          <Target className="absolute -left-6 -bottom-6 text-emerald-500/5 group-hover:text-emerald-500/10 transition-colors duration-1000 rotate-12" size={140} />
+          
+          <div className="relative z-10">
+               <div className="flex items-center justify-center gap-2 text-emerald-400 font-bold text-xs uppercase tracking-widest">
+                 <h2>Dias de Conquista</h2>
+                 <button onClick={() => { setInputDate(new Date(selectedJourney.startDate).toISOString().split('T')[0]); setShowEditDateModal(true); }} className="p-1.5 hover:bg-emerald-500/20 rounded-full transition-colors bg-white/5 border border-white/5"><Edit2 size={12} /></button>
+               </div>
+               
+               <div className="flex items-baseline justify-center gap-2 mt-4 mb-5">
+                  <span className="text-[6rem] leading-none font-black text-transparent bg-clip-text bg-gradient-to-b from-white to-emerald-200 drop-shadow-[0_0_20px_rgba(52,211,153,0.3)]">{daysSober}</span>
+                  <span className="text-emerald-400/80 font-bold text-xl uppercase">dias</span>
+               </div>
+               
+               <p className="text-slate-300 text-sm font-medium italic mb-2 leading-relaxed max-w-xs mx-auto">"{quoteOfTheDay}"</p>
+               
+               <div className="pt-6 mt-4 border-t border-emerald-500/20">
+                  <button onClick={() => setShowResetModal(true)} className="flex items-center justify-center gap-2 w-full py-4 bg-red-500/10 hover:bg-red-500/20 text-red-500 text-sm font-black rounded-2xl border border-red-500/20 active:scale-95 transition-all shadow-inner">
+                     <RefreshCw size={18} strokeWidth={3} /> Anotar Recaída / Resetar
+                  </button>
+               </div>
+          </div>
+        </div>
+
+        {/* DIÁRIO DA META ESPECÍFICA */}
+        <div className="space-y-6 pt-4">
+          <div className="glass-pane rounded-[2rem] p-6 shadow-2xl relative">
+            <h3 className="font-bold text-slate-300 mb-4 flex items-center gap-2 text-sm uppercase tracking-widest"><Edit3 size={18} className="text-emerald-400" /> Diário da Meta</h3>
+            <textarea value={newNote} onChange={(e) => setNewNote(e.target.value)} placeholder={`Como está sendo o processo de manter a meta "${selectedJourney.name}" hoje?`} className="w-full bg-slate-950/50 border border-white/5 rounded-2xl p-4 text-white text-base focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all resize-none min-h-[120px]" />
+            <button onClick={handleAddNote} disabled={!newNote.trim()} className="mt-4 w-full py-4 bg-white/5 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/20 rounded-xl font-black transition-all shadow-inner disabled:opacity-30 active:scale-95 uppercase tracking-widest text-xs">
+              Registrar Pensamento
+            </button>
+          </div>
+          
+          <div className="space-y-3 pt-2">
+             <div className="flex items-center justify-between px-2 mb-2">
+               <h4 className="text-xs font-bold uppercase text-slate-500 tracking-widest">Histórico de Luta</h4>
+               <span className="text-[10px] bg-white/5 px-2 py-1 rounded border border-white/5 font-bold">{currentJourneyNotes.length} logs</span>
+             </div>
+             {currentJourneyNotes.map((note) => (
+               <div key={note.id} className={`glass-pane p-5 rounded-2xl border ${note.isSystemNote ? 'border-red-500/50 bg-red-500/10' : 'border-white/5 hover:border-emerald-500/30'} flex flex-col gap-2 transition-colors`}>
+                  <div className="flex justify-between items-center mb-1">
+                    <span className={`text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5 ${note.isSystemNote ? 'text-red-400' : 'text-slate-500'}`}><Calendar size={12} strokeWidth={3} /> {new Date(note.createdAt).toLocaleDateString()}</span>
+                    {!note.isSystemNote && <button onClick={() => deleteNote(note.id)} className="text-slate-600 hover:text-red-400 p-2 glass-button rounded-full"><Trash2 size={14}/></button>}
+                  </div>
+                  <p className={`text-base ${note.isSystemNote ? 'text-red-300 font-bold' : 'text-slate-200 font-medium'} leading-relaxed`}>{note.text}</p>
+               </div>
+             ))}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  if (loading) return <div className="h-[100dvh] w-full bg-slate-950 flex items-center justify-center"><Loader2 className="w-12 h-12 animate-spin text-emerald-500 drop-shadow-xl" /></div>;
+  if (!user || (!user.token && !localStorage.getItem('@spice-fit-token'))) return <LoginScreen onLogin={u => setUser(u)} />;
+
+  return (
+    <div className="h-[100dvh] w-full bg-slate-950 text-slate-100 font-sans selection:bg-emerald-500/30 flex flex-col overflow-hidden">
+      {toast.show && <Toast message={toast.message} type={toast.type} onClose={() => setToast({...toast, show: false})} />}
+      
+      {renderHeader()}
+
+      <div className="flex-1 overflow-y-auto px-4 sm:px-6 pt-6 pb-32 custom-scrollbar">
+        <div className="max-w-md mx-auto relative">
+          {currentView === 'dashboard' && renderDashboard()}
+          {currentView === 'routines' && renderRoutines()}
+          {currentView === 'workout_day' && renderWorkoutDay()}
+          {currentView === 'exercise_detail' && renderExerciseDetail()}
+          {currentView === 'diet' && renderDiet()}
+          {currentView === 'journey_list' && renderJourneyList()}
+          {currentView === 'journey_detail' && renderJourneyDetail()}
+        </div>
+      </div>
+
+      {['dashboard', 'routines', 'diet', 'journey_list'].includes(currentView) && (
+        <div className="absolute bottom-0 left-0 right-0 bg-slate-950/80 backdrop-blur-2xl border-t border-white/5 pb-safe pt-2 px-2 shadow-[0_-10px_40px_rgba(0,0,0,0.3)] z-50">
+          <div className="max-w-md mx-auto flex justify-between gap-1 overflow-x-auto custom-scrollbar">
+              <button onClick={() => setCurrentView('dashboard')} className={`flex-1 flex flex-col items-center justify-center gap-1.5 py-3 rounded-2xl transition-all duration-300 ${currentView === 'dashboard' ? 'text-indigo-400 bg-white/5 shadow-inner' : 'text-slate-500 hover:text-slate-300'}`}>
+                <LayoutDashboard size={22} strokeWidth={currentView === 'dashboard' ? 3 : 2} /> 
+                <span className="text-[9px] font-black uppercase tracking-widest">Visão Geral</span>
+              </button>
+              <button onClick={() => setCurrentView('routines')} className={`flex-1 flex flex-col items-center justify-center gap-1.5 py-3 rounded-2xl transition-all duration-300 ${currentView === 'routines' ? 'text-indigo-400 bg-white/5 shadow-inner' : 'text-slate-500 hover:text-slate-300'}`}>
+                <Dumbbell size={22} strokeWidth={currentView==='routines' ? 3 : 2} /> 
+                <span className="text-[9px] font-black uppercase tracking-widest">Treinos</span>
+              </button>
+              <button onClick={() => setCurrentView('diet')} className={`flex-1 flex flex-col items-center justify-center gap-1.5 py-3 rounded-2xl transition-all duration-300 ${currentView === 'diet' ? 'text-rose-400 bg-white/5 shadow-inner' : 'text-slate-500 hover:text-slate-300'}`}>
+                <Apple size={22} strokeWidth={currentView === 'diet' ? 3 : 2} /> 
+                <span className="text-[9px] font-black uppercase tracking-widest">Nutrição</span>
+              </button>
+              <button onClick={() => setCurrentView('journey_list')} className={`flex-1 flex flex-col items-center justify-center gap-1.5 py-3 rounded-2xl transition-all duration-300 ${currentView === 'journey_list' ? 'text-emerald-400 bg-white/5 shadow-inner' : 'text-slate-500 hover:text-slate-300'}`}>
+                <Heart size={22} strokeWidth={currentView === 'journey_list' ? 3 : 2} /> 
+                <span className="text-[9px] font-black uppercase tracking-widest">As Metas</span>
+              </button>
+          </div>
+        </div>
+      )}
+
+      {/* --- ADD NEW JOURNEY MODAL --- */}
+      {showAddJourneyModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
+          <div className="glass-pane rounded-3xl border border-white/10 w-full max-w-sm p-7 shadow-2xl">
+            <h3 className="text-2xl font-black text-white mb-2">Qual seu novo objetivo?</h3>
+            <p className="text-slate-400 text-sm mb-6 font-medium leading-relaxed">Defina a meta e o dia em que você decidiu virar essa chave.</p>
+            
+            <div className="space-y-4 mb-8">
+              <div>
+                <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1 block">O que evitar ou focar?</label>
+                <input type="text" value={newJourneyName} onChange={(e) => setNewJourneyName(e.target.value)} placeholder="Ex: Sem Açúcar, Ler 10 pág" className="w-full bg-slate-950/80 px-4 py-4 rounded-xl border border-white/10 text-white font-bold focus:border-emerald-500 outline-none shadow-inner" />
+              </div>
+              <div>
+                <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1 block">Dia do Início (Marco Zero)</label>
+                <input type="date" value={inputDate} onChange={(e) => setInputDate(e.target.value)} max={getTodayString()} className="w-full bg-slate-950/80 px-4 py-4 rounded-xl border border-white/10 text-white font-bold focus:border-emerald-500 outline-none shadow-inner" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <button onClick={() => setShowAddJourneyModal(false)} className="py-4 rounded-xl font-bold bg-white/5 text-slate-300 active:scale-95">Voltar</button>
+              <button onClick={handleAddJourney} disabled={!newJourneyName.trim()} className="py-4 rounded-xl font-black bg-emerald-500 text-emerald-950 active:scale-95 disabled:opacity-30 shadow-[0_0_20px_rgba(16,185,129,0.3)]">Criar Meta</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* --- EDIT START DATE MODAL --- */}
+      {showEditDateModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
+          <div className="glass-pane rounded-3xl border border-white/10 w-full max-w-sm p-7 shadow-2xl">
+            <h3 className="text-2xl font-black text-white mb-2">Corrigir Início</h3>
+            <p className="text-slate-400 text-sm mb-6 font-medium">Ajuste o seu primeiro dia de foco total.</p>
+            <input type="date" value={inputDate} onChange={(e) => setInputDate(e.target.value)} max={getTodayString()} className="w-full bg-slate-950/80 px-4 py-4 rounded-xl border border-white/10 text-white font-bold focus:border-emerald-500 outline-none mb-6 shadow-inner" />
+            <div className="grid grid-cols-2 gap-3">
+              <button onClick={() => setShowEditDateModal(false)} className="py-4 rounded-xl font-bold bg-white/5 text-slate-300">Cancelar</button>
+              <button onClick={handleEditStartDate} className="py-4 rounded-xl font-black bg-emerald-500 text-emerald-950">Confirmar</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* --- RESET MODAL --- */}
+      {showResetModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
+          <div className="glass-pane border border-red-500/30 rounded-3xl w-full max-w-sm p-7 shadow-2xl relative overflow-hidden">
+            <div className="absolute top-0 right-0 w-32 h-32 bg-red-500/10 rounded-full blur-3xl"></div>
+            <div className="flex items-center gap-3 mb-5 text-red-500"><AlertTriangle size={28} /> <h3 className="text-2xl font-black">Recomeçar...</h3></div>
+            <p className="text-slate-300 text-sm mb-8 font-medium leading-relaxed">Tropeçar faz parte da jornada. Vamos <strong className="text-white">zerar sua contagem</strong> para hoje. Suas anotações antigas serão mantidas para registrar sua evolução ao longo do tempo.</p>
+            <div className="grid grid-cols-2 gap-3 relative z-10">
+              <button onClick={() => setShowResetModal(false)} className="py-4 rounded-xl font-bold bg-white/5 text-slate-300">Voltar Atrás</button>
+              <button onClick={handleConfirmReset} className="py-4 rounded-xl font-black bg-red-500 text-white shadow-[0_0_20px_rgba(239,68,68,0.3)]">Zerar Contagem</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+}

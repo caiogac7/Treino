@@ -1,0 +1,329 @@
+require('dotenv').config();
+process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'; // Bypass corporate SSL
+
+const OPENAI_API_KEY = process.env.OPENAI_API_KEY || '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';
+const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-key-fitness-app-2026';
+
+const express = require('express');
+const cors = require('cors');
+const { neon } = require('@neondatabase/serverless');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+
+const app = express();
+app.use(cors());
+app.use(express.json({ limit: '10mb' }));
+
+const sql = neon(process.env.DATABASE_URL);
+const PORT = process.env.PORT || 3001;
+
+// ==========================================
+// 0. AUTHENTICATION & MIDDLEWARE
+// ==========================================
+const authenticateToken = (req, res, next) => {
+    const authHeader = req.headers['authorization'];
+    const token = authHeader && authHeader.split(' ')[1];
+
+    if (!token) return res.status(401).json({ error: "Acesso negado: Token não fornecido" });
+
+    jwt.verify(token, JWT_SECRET, (err, user) => {
+        if (err) return res.status(403).json({ error: "Sua sessão expirou. Faça login novamente." });
+        req.user = user;
+        next();
+    });
+};
+
+app.post('/api/register', async (req, res) => {
+    try {
+        const { username, password, name } = req.body;
+        const exists = await sql`SELECT id FROM users WHERE id = ${username}`;
+        if (exists.length > 0) return res.status(400).json({ error: "Este email/usuário já existe" });
+
+        const hashedPassword = await bcrypt.hash(password, 10);
+        await sql`INSERT INTO users (id, auth_token, name, created_at) VALUES (${username}, ${hashedPassword}, ${name || username}, ${Date.now()})`;
+        
+        const token = jwt.sign({ id: username, name: name || username }, JWT_SECRET, { expiresIn: '30d' });
+        res.json({ token, user: { id: username, name: name || username } });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/login', async (req, res) => {
+    try {
+        const { username, password } = req.body;
+        const users = await sql`SELECT * FROM users WHERE id = ${username}`;
+        if (users.length === 0) return res.status(400).json({ error: "Usuário não encontrado" });
+        
+        const user = users[0];
+        const validPassword = await bcrypt.compare(password, user.auth_token);
+        if (!validPassword) return res.status(400).json({ error: "Senha incorreta" });
+
+        const token = jwt.sign({ id: user.id, name: user.name }, JWT_SECRET, { expiresIn: '30d' });
+        res.json({ token, user: { id: user.id, name: user.name } });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+const USER_ID = (req) => req.user.id;
+
+// ==========================================
+// 1. ROUTINES (Treinos Salvos)
+// ==========================================
+app.get('/api/routines', authenticateToken, async (req, res) => {
+    try {
+        const rows = await sql`SELECT * FROM routines WHERE user_id = ${USER_ID(req)} ORDER BY created_at ASC`;
+        res.json(rows);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/routines', authenticateToken, async (req, res) => {
+    try {
+        const { id, name, focus, exercises_json, created_at } = req.body;
+        const result = await sql`
+            INSERT INTO routines (id, user_id, name, focus, exercises_json, created_at) 
+            VALUES (${id}, ${USER_ID(req)}, ${name}, ${focus}, ${JSON.stringify(exercises_json)}, ${created_at}) 
+            RETURNING *`;
+        res.json(result[0]);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.delete('/api/routines/:id', authenticateToken, async (req, res) => {
+    try {
+        await sql`DELETE FROM routines WHERE id = ${req.params.id} AND user_id = ${USER_ID(req)}`;
+        res.json({ success: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+
+// ==========================================
+// 2. WORKOUT LOGS (Séries Guardadas)
+// ==========================================
+app.get('/api/workout_logs', authenticateToken, async (req, res) => {
+    try {
+        const rows = await sql`SELECT * FROM workout_logs WHERE user_id = ${USER_ID(req)} ORDER BY created_at DESC`;
+        res.json(rows);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/workout_logs', authenticateToken, async (req, res) => {
+    try {
+        const { id, exercise_id, weight, sets, reps, date, created_at } = req.body;
+        const result = await sql`
+            INSERT INTO workout_logs (id, user_id, exercise_id, weight, sets, reps, date, created_at) 
+            VALUES (${id}, ${USER_ID(req)}, ${exercise_id}, ${weight}, ${sets}, ${reps}, ${date}, ${created_at}) 
+            RETURNING *`;
+        res.json(result[0]);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+
+// ==========================================
+// 3. FOOD LOGS (Registro Reais das Refeições)
+// ==========================================
+app.get('/api/food_logs', authenticateToken, async (req, res) => {
+    try {
+        const rows = await sql`SELECT * FROM food_logs WHERE user_id = ${USER_ID(req)} ORDER BY created_at DESC`;
+        res.json(rows);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/food_logs', authenticateToken, async (req, res) => {
+    try {
+        const { id, date, summary, original_text, calories, protein, carbs, fat, created_at } = req.body;
+        const result = await sql`
+            INSERT INTO food_logs (id, user_id, date, summary, original_text, calories, protein, carbs, fat, created_at) 
+            VALUES (${id}, ${USER_ID(req)}, ${date}, ${summary}, ${original_text || null}, ${calories}, ${protein}, ${carbs}, ${fat}, ${created_at}) 
+            RETURNING *`;
+        res.json(result[0]);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.delete('/api/food_logs/:id', authenticateToken, async (req, res) => {
+    try {
+        await sql`DELETE FROM food_logs WHERE id = ${req.params.id} AND user_id = ${USER_ID(req)}`;
+        res.json({ success: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+
+// ==========================================
+// 4. DIET PLAN (Plano Mestre Singleton)
+// ==========================================
+app.get('/api/diet_plan', authenticateToken, async (req, res) => {
+    try {
+        const rows = await sql`SELECT * FROM diet_plan WHERE user_id = ${USER_ID(req)} LIMIT 1`;
+        res.json(rows[0] || null);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/diet_plan', authenticateToken, async (req, res) => {
+    try {
+        const { target_calories, target_protein, target_carbs, target_fat, meals_json, updated_at } = req.body;
+        const exists = await sql`SELECT id FROM diet_plan WHERE user_id = ${USER_ID(req)}`;
+        if (exists.length > 0) {
+            await sql`
+                UPDATE diet_plan SET 
+                target_calories = ${target_calories}, target_protein = ${target_protein}, 
+                target_carbs = ${target_carbs}, target_fat = ${target_fat}, 
+                meals_json = ${JSON.stringify(meals_json)}, updated_at = ${updated_at} 
+                WHERE user_id = ${USER_ID(req)}`;
+        } else {
+            await sql`
+                INSERT INTO diet_plan (id, user_id, target_calories, target_protein, target_carbs, target_fat, meals_json, updated_at) 
+                VALUES ('current', ${USER_ID(req)}, ${target_calories}, ${target_protein}, ${target_carbs}, ${target_fat}, ${JSON.stringify(meals_json)}, ${updated_at})`;
+        }
+        res.json({ success: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+
+// ==========================================
+// 5. JOURNEYS & GOALS (Múltiplas Metas)
+// ==========================================
+app.get('/api/journeys', authenticateToken, async (req, res) => {
+    try {
+        const rows = await sql`SELECT * FROM journeys WHERE user_id = ${USER_ID(req)} ORDER BY created_at DESC`;
+        res.json(rows);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/journeys', authenticateToken, async (req, res) => {
+    try {
+        const { id, name, start_date, created_at } = req.body;
+        const result = await sql`
+            INSERT INTO journeys (id, user_id, name, start_date, created_at) 
+            VALUES (${id}, ${USER_ID(req)}, ${name}, ${start_date}, ${created_at}) 
+            RETURNING *`;
+        res.json(result[0]);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.put('/api/journeys/:id', authenticateToken, async (req, res) => {
+    try {
+        const { start_date } = req.body;
+        await sql`UPDATE journeys SET start_date = ${start_date} WHERE id = ${req.params.id} AND user_id = ${USER_ID(req)}`;
+        res.json({ success: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.delete('/api/journeys/:id', authenticateToken, async (req, res) => {
+    try {
+        await sql`DELETE FROM journeys WHERE id = ${req.params.id} AND user_id = ${USER_ID(req)}`;
+        res.json({ success: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+
+// ==========================================
+// 6. JOURNEY NOTES (Diário das Metas)
+// ==========================================
+app.get('/api/journey_notes', authenticateToken, async (req, res) => {
+    try {
+        const rows = await sql`SELECT * FROM journey_notes WHERE user_id = ${USER_ID(req)} ORDER BY created_at DESC`;
+        res.json(rows);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/journey_notes', authenticateToken, async (req, res) => {
+    try {
+        const { id, journey_id, text, is_system_note, created_at } = req.body;
+        const result = await sql`
+            INSERT INTO journey_notes (id, user_id, journey_id, text, is_system_note, created_at) 
+            VALUES (${id}, ${USER_ID(req)}, ${journey_id}, ${text}, ${Boolean(is_system_note)}, ${created_at}) 
+            RETURNING *`;
+        res.json(result[0]);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.delete('/api/journey_notes/:id', authenticateToken, async (req, res) => {
+    try {
+        await sql`DELETE FROM journey_notes WHERE id = ${req.params.id} AND user_id = ${USER_ID(req)}`;
+        res.json({ success: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+
+// ==========================================
+// 7. DAILY STATS (Streak Record / Água - se tiver)
+// ==========================================
+app.get('/api/daily_stats', authenticateToken, async (req, res) => {
+    try {
+        const rows = await sql`SELECT * FROM daily_stats WHERE user_id = ${USER_ID(req)} LIMIT 1`;
+        if (rows.length === 0) res.json({ streak: 0, last_workout_date: '' });
+        else res.json(rows[0]);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/daily_stats', authenticateToken, async (req, res) => {
+    try {
+        const { streak, last_workout_date } = req.body;
+        const exists = await sql`SELECT id FROM daily_stats WHERE user_id = ${USER_ID(req)}`;
+        
+        if (exists.length > 0) {
+            await sql`
+                UPDATE daily_stats SET streak = ${streak}, last_workout_date = ${last_workout_date} 
+                WHERE user_id = ${USER_ID(req)}`;
+        } else {
+            await sql`
+                INSERT INTO daily_stats (id, user_id, streak, last_workout_date) 
+                VALUES ('daily', ${USER_ID(req)}, ${streak}, ${last_workout_date})`;
+        }
+        res.json({ success: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ==========================================
+// 8. OPENAI VISION INTEGRATION
+// ==========================================
+
+async function callOpenAIVision(systemPrompt, imagesBase64, textPrompt = "") {
+    const messages = [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: [] }
+    ];
+    if (textPrompt) messages[1].content.push({ type: "text", text: textPrompt });
+    for (const b64 of imagesBase64) {
+        messages[1].content.push({ type: "image_url", image_url: { url: `data:image/jpeg;base64,${b64}` } });
+    }
+    const fetchMod = (await import('node-fetch')).default; // in case of native fetch missing
+    const doFetch = typeof fetch !== 'undefined' ? fetch : fetchMod;
+
+    const res = await doFetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${OPENAI_API_KEY}` },
+        body: JSON.stringify({ model: "gpt-4o", messages, response_format: { type: "json_object" } })
+    });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error.message);
+    return JSON.parse(data.choices[0].message.content);
+}
+
+app.post('/api/analyze_meal', authenticateToken, async (req, res) => {
+    try {
+        const { mealText, imageBase64 } = req.body;
+        const promptText = mealText ? `Refeição descrita: "${mealText}".` : "Analise a imagem anexa e estime os macros e calorias desta refeição.";
+        const systemPrompt = `Você é um nutricionista calculando macros. Nunca retorne 0 para calorias se houver nutriente. Retorne APENAS JSON VÁLIDO: { "calories": 450, "protein": 30, "carbs": 40, "fat": 15, "summary": "Resumo curto" }`;
+        const result = await callOpenAIVision(systemPrompt, imageBase64 ? [imageBase64] : [], promptText);
+        res.json(result);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/analyze_routine', authenticateToken, async (req, res) => {
+    try {
+        const { imagesBase64 } = req.body;
+        const systemPrompt = `Estraia o plano de treino destas imagens. Retorne ESTRITAMENTE em JSON VÁLIDO: { "name": "Nome Treino", "focus": "Peito", "exercises": [{ "name": "Supino Reto", "sets": "3", "reps": "10 a 12" }] }`;
+        const result = await callOpenAIVision(systemPrompt, imagesBase64 || [], "Identifique a ficha e exercícios.");
+        res.json(result);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/analyze_diet', authenticateToken, async (req, res) => {
+    try {
+        const { imageBase64 } = req.body;
+        const systemPrompt = `Extraia dados da dieta das imagens. Retorne ESTRITAMENTE em JSON VÁLIDO: { "target_calories": 2000, "target_protein": 150, "target_carbs": 200, "target_fat": 60, "meals": [{"name": "Café", "details": "2 ovos"}] }`;
+        const result = await callOpenAIVision(systemPrompt, imageBase64 ? [imageBase64] : [], "Extraia as informações do plano alimentar.");
+        res.json(result);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.listen(PORT, () => {
+    console.log(`📡 Backend EXPRESS JWT Auth rodando na porta ${PORT}`);
+});

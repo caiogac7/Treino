@@ -1,0 +1,86 @@
+import React, { useState } from 'react';
+import { Target, Lock, User, LogIn, UserPlus } from 'lucide-react';
+
+const API_URL = 'http://localhost:3001/api';
+
+export default function LoginScreen({ onLogin }) {
+  const [isRegister, setIsRegister] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [name, setName] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+    try {
+      const endpoint = isRegister ? '/register' : '/login';
+      const body = { username: email, password };
+      if (isRegister) body.name = name;
+
+      const res = await fetch(`${API_URL}${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Erro de autenticação");
+
+      localStorage.setItem('@spice-fit-token', data.token);
+      onLogin({ ...data.user, token: data.token });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-6 text-slate-200">
+      <div className="flex items-center justify-center gap-3 mb-10 pb-4 border-b border-white/5 w-full max-w-sm">
+        <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+          <Target size={28} className="text-slate-950" />
+        </div>
+        <h1 className="text-4xl font-black bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400 text-transparent bg-clip-text tracking-tighter">spice.fit</h1>
+      </div>
+
+      <div className="glass-pane p-8 rounded-3xl w-full max-w-sm border border-white/10 shadow-2xl">
+        <h2 className="text-2xl font-bold text-center mb-6 text-white">
+          {isRegister ? 'Criar Conta' : 'Acesse seu Diário'}
+        </h2>
+        
+        {error && <div className="bg-red-950/80 border border-red-500/30 text-red-200 p-3 rounded-xl mb-4 text-sm font-medium text-center">{error}</div>}
+
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          {isRegister && (
+            <div className="relative">
+              <User size={20} className="absolute left-4 top-4 text-slate-400" />
+              <input type="text" placeholder="Nome Completo" value={name} onChange={e=>setName(e.target.value)} required className="w-full bg-slate-900 border border-white/5 rounded-2xl py-3.5 pl-12 pr-4 focus:ring-2 focus:ring-emerald-400 outline-none text-white font-medium" />
+            </div>
+          )}
+          <div className="relative">
+            <User size={20} className="absolute left-4 top-4 text-slate-400" />
+            <input type="email" placeholder="Seu E-mail" value={email} onChange={e=>setEmail(e.target.value)} required className="w-full bg-slate-900 border border-white/5 rounded-2xl py-3.5 pl-12 pr-4 focus:ring-2 focus:ring-emerald-400 outline-none text-white font-medium" />
+          </div>
+          <div className="relative">
+            <Lock size={20} className="absolute left-4 top-4 text-slate-400" />
+            <input type="password" placeholder="Senha" value={password} onChange={e=>setPassword(e.target.value)} required className="w-full bg-slate-900 border border-white/5 rounded-2xl py-3.5 pl-12 pr-4 focus:ring-2 focus:ring-emerald-400 outline-none text-white font-medium" />
+          </div>
+
+          <button type="submit" disabled={loading} className="w-full mt-4 bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-bold py-4 rounded-2xl transition-transform active:scale-95 flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20">
+            {loading ? 'Aguarde...' : isRegister ? <><UserPlus size={20}/> Iniciar Jornada</> : <><LogIn size={20}/> Entrar Agora</>}
+          </button>
+        </form>
+
+        <p className="mt-8 text-center text-slate-400 text-sm font-medium">
+          {isRegister ? 'Já usa o spice.fit?' : 'Ainda não é um atleta?'}
+          <button onClick={() => { setIsRegister(!isRegister); setError(''); }} className="ml-2 font-bold bg-gradient-to-r from-emerald-400 to-teal-300 text-transparent bg-clip-text hover:opacity-80">
+            {isRegister ? 'Entrar' : 'Crie sua conta livre'}
+          </button>
+        </p>
+      </div>
+    </div>
+  );
+}
