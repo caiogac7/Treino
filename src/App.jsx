@@ -362,13 +362,33 @@ export default function App() {
   const deleteNote = async (id) => { if (!user) return; await apiDelete(`/journey_notes/${id}`); showToast("Nota deletada.", "info"); fetchData(); };
 
   // --- FUNCOES EVOLUCAO ---
+  const compressImage = (file, maxSizePx = 1200, quality = 0.75) =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = reject;
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onerror = reject;
+        img.onload = () => {
+          const scale = Math.min(1, maxSizePx / Math.max(img.width, img.height));
+          const canvas = document.createElement('canvas');
+          canvas.width  = Math.round(img.width  * scale);
+          canvas.height = Math.round(img.height * scale);
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', quality).split(',')[1]);
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
   const [isPhotoUploading, setIsPhotoUploading] = useState(false);
   const handleAddProgress = async (e) => {
     e.preventDefault();
     if (!progressUploadFile || !user) return;
     setIsPhotoUploading(true);
     try {
-      const b64 = await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result.split(',')[1]); r.readAsDataURL(progressUploadFile); });
+      const b64 = await compressImage(progressUploadFile);
       await apiPost('/progress_snapshots', { id: `prog_${Date.now()}`, weight: Number(newProgressWeight)||0, date: getToday(), notes: newProgressNotes, imageBase64: b64, created_at: Date.now() });
       setProgressUploadFile(null); setNewProgressWeight(''); setNewProgressNotes('');
       showToast('Evolução registrada!', 'success');
