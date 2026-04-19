@@ -36,7 +36,8 @@ const authenticateToken = (req, res, next) => {
 
 app.post('/api/register', async (req, res) => {
     try {
-        const { username, password, name, role } = req.body;
+        const { password, name, role } = req.body;
+        const username = (req.body.username || '').toLowerCase().trim();
         const exists = await sql`SELECT id FROM users WHERE id = ${username}`;
         if (exists.length > 0) return res.status(400).json({ error: "Este email/usuário já existe" });
 
@@ -53,7 +54,8 @@ app.post('/api/register', async (req, res) => {
 
 app.post('/api/login', async (req, res) => {
     try {
-        const { username, password } = req.body;
+        const { password } = req.body;
+        const username = (req.body.username || '').toLowerCase().trim();
         const users = await sql`SELECT * FROM users WHERE id = ${username}`;
         if (users.length === 0) return res.status(400).json({ error: "Usuário não encontrado" });
         

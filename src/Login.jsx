@@ -18,7 +18,7 @@ export default function LoginScreen({ onLogin }) {
     setLoading(true);
     try {
       const endpoint = isRegister ? '/register' : '/login';
-      const body = { username: email, password };
+      const body = { username: email.toLowerCase().trim(), password };
       if (isRegister) { body.name = name; body.role = roleType; }
 
       const res = await fetch(`${API_URL}${endpoint}`, {
