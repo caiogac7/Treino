@@ -228,7 +228,9 @@ export default function App() {
   }, [notes, selectedJourney]);
 
   const apiHeaders = () => {
-    const h = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('@treino-dieta-token')}` };
+    const token = user?.token || localStorage.getItem('@treino-dieta-token');
+    const h = { 'Content-Type': 'application/json' };
+    if (token) h['Authorization'] = `Bearer ${token}`;
     if (patientMode) h['x-patient-id'] = patientMode.id;
     return h;
   };

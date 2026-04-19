@@ -18,6 +18,15 @@ app.use(express.json({ limit: '50mb' }));
 const sql = neon(process.env.DATABASE_URL);
 const PORT = process.env.PORT || 3001;
 
+// AUTO-FIX DATABASE TABLES
+(async () => {
+    try {
+        await sql`CREATE TABLE IF NOT EXISTS user_profiles (user_id text REFERENCES users(id) ON DELETE CASCADE, role text, nutritionist_id text REFERENCES users(id), PRIMARY KEY(user_id))`;
+        await sql`CREATE TABLE IF NOT EXISTS progress_snapshots (id text PRIMARY KEY, user_id text REFERENCES users(id) ON DELETE CASCADE, photo_url text, weight real, date text, notes text, created_at bigint)`;
+        console.log("DATABASE: Check de tabelas concluído.");
+    } catch(e) { console.error("DDL ERROR:", e); }
+})();
+
 // ==========================================
 // 0. AUTHENTICATION & MIDDLEWARE
 // ==========================================
@@ -56,7 +65,9 @@ app.post('/api/login', async (req, res) => {
     try {
         const { password } = req.body;
         const username = (req.body.username || '').toLowerCase().trim();
-        // Busca case-insensitive: encontra CAIOGARCIA2020@GMAIL.COM ou caiogarcia2020@gmail.com
+        
+        if (!username || !password) return res.status(400).json({ error: "Email e senha são obrigatórios" });
+
         const users = await sql`SELECT * FROM users WHERE LOWER(id) = ${username}`;
         if (users.length === 0) return res.status(400).json({ error: "Usuário não encontrado" });
         
@@ -64,13 +75,15 @@ app.post('/api/login', async (req, res) => {
         const validPassword = await bcrypt.compare(password, user.auth_token);
         if (!validPassword) return res.status(400).json({ error: "Senha incorreta" });
 
-        // Usa o id real do banco para buscar perfil (pode estar em maiúsculas)
         const profiles = await sql`SELECT role FROM user_profiles WHERE LOWER(user_id) = ${username}`;
         const role = profiles.length > 0 ? profiles[0].role : 'patient';
 
         const token = jwt.sign({ id: user.id, name: user.name, role }, JWT_SECRET, { expiresIn: '30d' });
         res.json({ token, user: { id: user.id, name: user.name, role } });
-    } catch (e) { res.status(500).json({ error: e.message }); }
+    } catch (e) { 
+        console.error('SERVER LOGIN ERROR:', e);
+        res.status(500).json({ error: "Erro interno no servidor de login: " + e.message }); 
+    }
 });
 
 const USER_ID = (req) => {
