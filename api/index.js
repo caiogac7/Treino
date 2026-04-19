@@ -56,14 +56,16 @@ app.post('/api/login', async (req, res) => {
     try {
         const { password } = req.body;
         const username = (req.body.username || '').toLowerCase().trim();
-        const users = await sql`SELECT * FROM users WHERE id = ${username}`;
+        // Busca case-insensitive: encontra CAIOGARCIA2020@GMAIL.COM ou caiogarcia2020@gmail.com
+        const users = await sql`SELECT * FROM users WHERE LOWER(id) = ${username}`;
         if (users.length === 0) return res.status(400).json({ error: "Usuário não encontrado" });
         
         const user = users[0];
         const validPassword = await bcrypt.compare(password, user.auth_token);
         if (!validPassword) return res.status(400).json({ error: "Senha incorreta" });
 
-        const profiles = await sql`SELECT role FROM user_profiles WHERE user_id = ${username}`;
+        // Usa o id real do banco para buscar perfil (pode estar em maiúsculas)
+        const profiles = await sql`SELECT role FROM user_profiles WHERE LOWER(user_id) = ${username}`;
         const role = profiles.length > 0 ? profiles[0].role : 'patient';
 
         const token = jwt.sign({ id: user.id, name: user.name, role }, JWT_SECRET, { expiresIn: '30d' });
