@@ -1054,14 +1054,18 @@ export default function App() {
           </div>
 
           {progressUploadFiles.length > 0 && (
-            <div className="flex gap-2 overflow-x-auto py-2 px-1 custom-scrollbar">
+            <div className="flex gap-3 overflow-x-auto py-4 px-2 bg-slate-900/50 rounded-2xl border border-white/5 scrollbar-hide">
               {progressUploadFiles.map((file, idx) => (
-                <div key={idx} className="relative w-24 h-24 shrink-0 group">
-                  <img src={URL.createObjectURL(file)} className="w-full h-full object-cover rounded-2xl border border-white/10" alt="Preview" />
+                <div key={idx} className="relative w-24 h-24 shrink-0">
+                  <img 
+                    src={URL.createObjectURL(file)} 
+                    className="w-full h-full object-cover rounded-xl border-2 border-white/10 shadow-lg" 
+                    alt="Preview" 
+                  />
                   <button 
                     type="button" 
                     onClick={() => setProgressUploadFiles(prev => prev.filter((_, i) => i !== idx))} 
-                    className="absolute -top-2 -right-2 bg-rose-500 text-white rounded-full p-1.5 shadow-xl hover:scale-110 active:scale-95 transition-all z-10"
+                    className="absolute -top-2 -right-2 bg-rose-500 text-white rounded-full p-1.5 shadow-[0_0_10px_rgba(244,63,94,0.4)] hover:bg-rose-600 transition-colors z-10"
                   >
                     <X size={14} />
                   </button>
