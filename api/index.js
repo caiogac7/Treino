@@ -528,7 +528,7 @@ app.post('/api/upload_diet', authenticateToken, async (req, res) => {
             }`;
 
             const mimeType = isPDF ? 'application/pdf' : 'image/jpeg';
-            const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${GEMINI_API_KEY}`;
+            const geminiUrl = `https://generativelanguage.googleapis.com/v1/models/gemini-1.5-flash:generateContent?key=${GEMINI_API_KEY}`;
             
             const aiRes = await doFetch(geminiUrl, {
                 method: "POST",
