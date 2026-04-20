@@ -607,7 +607,7 @@ app.post('/api/upload_diet', authenticateToken, async (req, res) => {
         res.json({ url: blobInfo.url, diet_json: dietJson });
     } catch (e) {
         console.error('[DIET FINAL ERROR]:', e);
-        res.status(500).json({ error: e.message });
+        res.status(500).json({ error: e.message || 'Erro interno no servidor' });
     }
 });
 

@@ -272,7 +272,16 @@ export default function App() {
       headers: { ...apiHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
     });
-    if (!res.ok) throw new Error(`HTTP Erro ${res.status}`);
+    if (!res.ok) {
+      let errorMsg = `HTTP Erro ${res.status}`;
+      try {
+        const data = await res.json();
+        if (data.error) errorMsg = data.error;
+      } catch (e) {
+        // Se não for JSON, mantém o erro genérico com status
+      }
+      throw new Error(errorMsg);
+    }
     return res;
   };
 
@@ -514,15 +523,7 @@ export default function App() {
       });
       
       console.log("[DIET CLIENT] Resposta servidor status:", res.status);
-      
-      let data;
-      try {
-        data = await res.json();
-      } catch (pErr) {
-        throw new Error(`Erro no servidor (${res.status}). Verifique as variáveis de ambiente no Vercel.`);
-      }
-      
-      if (data.error) throw new Error(data.error);
+      const data = await res.json();
       
       setDietPreview(data.diet_json);
       showToast("Dieta extraída e salva com sucesso!"); 
