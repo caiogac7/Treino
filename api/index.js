@@ -29,13 +29,15 @@ async function ensureDb() {
     await runDDL(sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS diet_pdf_url text`);
     await runDDL(sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS diet_json jsonb`);
     
-    await runDDL(sql`CREATE TABLE IF NOT EXISTS diet_plan (id text, user_id text REFERENCES users(id) ON DELETE CASCADE, target_calories integer, target_protein integer, target_carbs integer, target_fat integer, meals_json text, updated_at bigint, PRIMARY KEY(id, user_id))`);
+    await runDDL(sql`CREATE TABLE IF NOT EXISTS diet_plan (id text, user_id text REFERENCES users(id) ON DELETE CASCADE UNIQUE, target_calories integer, target_protein integer, target_carbs integer, target_fat integer, meals_json text, updated_at bigint, PRIMARY KEY(id, user_id))`);
+    await runDDL(sql`ALTER TABLE diet_plan ADD CONSTRAINT diet_plan_user_id_unique UNIQUE (user_id)`);
     await runDDL(sql`ALTER TABLE diet_plan ADD COLUMN IF NOT EXISTS target_carbs integer`);
     await runDDL(sql`ALTER TABLE diet_plan ADD COLUMN IF NOT EXISTS target_fat integer`);
     await runDDL(sql`ALTER TABLE diet_plan ADD COLUMN IF NOT EXISTS meals_json text`);
     await runDDL(sql`ALTER TABLE diet_plan ADD COLUMN IF NOT EXISTS updated_at bigint`);
 
-    await runDDL(sql`CREATE TABLE IF NOT EXISTS daily_stats (id text, user_id text REFERENCES users(id) ON DELETE CASCADE, streak integer, last_workout_date text, PRIMARY KEY(id, user_id))`);
+    await runDDL(sql`CREATE TABLE IF NOT EXISTS daily_stats (id text, user_id text REFERENCES users(id) ON DELETE CASCADE UNIQUE, streak integer, last_workout_date text, PRIMARY KEY(id, user_id))`);
+    await runDDL(sql`ALTER TABLE daily_stats ADD CONSTRAINT daily_stats_user_id_unique UNIQUE (user_id)`);
     await runDDL(sql`CREATE TABLE IF NOT EXISTS progress_snapshots (id text PRIMARY KEY, user_id text REFERENCES users(id) ON DELETE CASCADE, photo_url text, weight real, date text, notes text, created_at bigint, photos_json text)`);
     await runDDL(sql`ALTER TABLE progress_snapshots ADD COLUMN IF NOT EXISTS photos_json text`);
     await runDDL(sql`ALTER TABLE progress_snapshots ALTER COLUMN photo_url DROP NOT NULL`);
@@ -242,21 +244,16 @@ app.post('/api/diet_plan', authenticateToken, async (req, res) => {
         const { target_calories, target_protein, target_carbs, target_fat, meals_json, updated_at } = req.body;
         console.log(`[DIET] Salvando plano para: ${userId}, calorias: ${target_calories}`);
         
-        const exists = await sql`SELECT id FROM diet_plan WHERE user_id = ${userId}`;
-        if (exists.length > 0) {
-            await sql`
-                UPDATE diet_plan SET 
-                target_calories = ${target_calories}, target_protein = ${target_protein}, 
-                target_carbs = ${target_carbs}, target_fat = ${target_fat}, 
-                meals_json = ${JSON.stringify(meals_json)}, updated_at = ${updated_at} 
-                WHERE user_id = ${userId}`;
-            console.log(`[DIET] Plano atualizado.`);
-        } else {
-            await sql`
-                INSERT INTO diet_plan (id, user_id, target_calories, target_protein, target_carbs, target_fat, meals_json, updated_at) 
-                VALUES ('current', ${userId}, ${target_calories}, ${target_protein}, ${target_carbs}, ${target_fat}, ${JSON.stringify(meals_json)}, ${updated_at})`;
-            console.log(`[DIET] Novo plano inserido.`);
-        }
+        await sql`
+            INSERT INTO diet_plan (id, user_id, target_calories, target_protein, target_carbs, target_fat, meals_json, updated_at) 
+            VALUES ('current', ${userId}, ${target_calories}, ${target_protein}, ${target_carbs}, ${target_fat}, ${JSON.stringify(meals_json)}, ${updated_at})
+            ON CONFLICT (user_id) DO UPDATE SET 
+                target_calories = EXCLUDED.target_calories,
+                target_protein = EXCLUDED.target_protein,
+                target_carbs = EXCLUDED.target_carbs,
+                target_fat = EXCLUDED.target_fat,
+                meals_json = EXCLUDED.meals_json,
+                updated_at = EXCLUDED.updated_at`;
         res.json({ success: true });
     } catch (e) { 
         console.error(`[DIET POST ERROR]:`, e);
@@ -345,17 +342,12 @@ app.get('/api/daily_stats', authenticateToken, async (req, res) => {
 app.post('/api/daily_stats', authenticateToken, async (req, res) => {
     try {
         const { streak, last_workout_date } = req.body;
-        const exists = await sql`SELECT id FROM daily_stats WHERE user_id = ${USER_ID(req)}`;
-        
-        if (exists.length > 0) {
-            await sql`
-                UPDATE daily_stats SET streak = ${streak}, last_workout_date = ${last_workout_date} 
-                WHERE user_id = ${USER_ID(req)}`;
-        } else {
-            await sql`
-                INSERT INTO daily_stats (id, user_id, streak, last_workout_date) 
-                VALUES ('daily', ${USER_ID(req)}, ${streak}, ${last_workout_date})`;
-        }
+        await sql`
+            INSERT INTO daily_stats (id, user_id, streak, last_workout_date) 
+            VALUES ('daily', ${USER_ID(req)}, ${streak}, ${last_workout_date})
+            ON CONFLICT (user_id) DO UPDATE SET 
+                streak = EXCLUDED.streak,
+                last_workout_date = EXCLUDED.last_workout_date`;
         res.json({ success: true });
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
