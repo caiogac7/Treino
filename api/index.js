@@ -38,6 +38,7 @@ async function ensureDb() {
     await runDDL(sql`CREATE TABLE IF NOT EXISTS daily_stats (id text, user_id text REFERENCES users(id) ON DELETE CASCADE, streak integer, last_workout_date text, PRIMARY KEY(id, user_id))`);
     await runDDL(sql`CREATE TABLE IF NOT EXISTS progress_snapshots (id text PRIMARY KEY, user_id text REFERENCES users(id) ON DELETE CASCADE, photo_url text, weight real, date text, notes text, created_at bigint, photos_json text)`);
     await runDDL(sql`ALTER TABLE progress_snapshots ADD COLUMN IF NOT EXISTS photos_json text`);
+    await runDDL(sql`ALTER TABLE progress_snapshots ALTER COLUMN photo_url DROP NOT NULL`);
     
     dbInitialized = true;
     console.log("DATABASE: Check de tabelas concluído.");
@@ -479,9 +480,10 @@ app.post('/api/progress_snapshots', authenticateToken, async (req, res) => {
             }
         }
         
+        const firstPhoto = urls[0] || '';
         await sql`
-            INSERT INTO progress_snapshots (id, user_id, weight, date, notes, created_at, photos_json) 
-            VALUES (${id}, ${userId}, ${weight}, ${date}, ${notes}, ${created_at}, ${JSON.stringify(urls)})`;
+            INSERT INTO progress_snapshots (id, user_id, weight, date, notes, created_at, photos_json, photo_url) 
+            VALUES (${id}, ${userId}, ${weight}, ${date}, ${notes}, ${created_at}, ${JSON.stringify(urls)}, ${firstPhoto})`;
             
         console.log(`[PROGRESS] Salvo com sucesso. URLs: ${urls.length}`);
         res.json({ success: true, photos: urls });
