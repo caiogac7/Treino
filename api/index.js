@@ -876,4 +876,52 @@ app.put('/api/admin/feedbacks/:id', authenticateToken, async (req, res) => {
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// ==========================================
+// 9. MAINTENANCE (Merge Accounts)
+// ==========================================
+app.get('/api/maintenance/merge_caio', authenticateToken, async (req, res) => {
+    const userEmail = req.user.id; // No register/login setamos o ID como o email
+    if (userEmail.toLowerCase() !== 'caiogarcia2020@gmail.com') {
+        return res.status(403).json({ error: "Unauthorized maintenance" });
+    }
+
+    try {
+        const oldId = 'CAIOGARCIA2020@GMAIL.COM';
+        const newId = 'caiogarcia2020@gmail.com';
+
+        // 1. Deletar rastro do novo ID (evitar conflito de PK)
+        await sql`DELETE FROM feedbacks WHERE user_id = ${newId}`;
+        await sql`DELETE FROM food_logs WHERE user_id = ${newId}`;
+        await sql`DELETE FROM progress_snapshots WHERE user_id = ${newId}`;
+        await sql`DELETE FROM workout_logs WHERE user_id = ${newId}`;
+        await sql`DELETE FROM routines WHERE user_id = ${newId}`;
+        await sql`DELETE FROM journey_notes WHERE user_id = ${newId}`;
+        await sql`DELETE FROM journeys WHERE user_id = ${newId}`;
+        await sql`DELETE FROM diet_plan WHERE user_id = ${newId}`;
+        await sql`DELETE FROM daily_stats WHERE user_id = ${newId}`;
+        await sql`DELETE FROM user_profiles WHERE user_id = ${newId}`;
+        await sql`DELETE FROM users WHERE id = ${newId}`;
+
+        // 2. Renomear o ID antigo para o novo
+        await sql`UPDATE users SET id = ${newId} WHERE id = ${oldId}`;
+        
+        // 3. Garantir atualização manual das tabelas relacionadas (caso não tenha CASCADE UPDATE)
+        await sql`UPDATE user_profiles SET user_id = ${newId} WHERE user_id = ${oldId}`;
+        await sql`UPDATE feedbacks SET user_id = ${newId} WHERE user_id = ${oldId}`;
+        await sql`UPDATE food_logs SET user_id = ${newId} WHERE user_id = ${oldId}`;
+        await sql`UPDATE progress_snapshots SET user_id = ${newId} WHERE user_id = ${oldId}`;
+        await sql`UPDATE workout_logs SET user_id = ${newId} WHERE user_id = ${oldId}`;
+        await sql`UPDATE routines SET user_id = ${newId} WHERE user_id = ${oldId}`;
+        await sql`UPDATE journey_notes SET user_id = ${newId} WHERE user_id = ${oldId}`;
+        await sql`UPDATE journeys SET user_id = ${newId} WHERE user_id = ${oldId}`;
+        await sql`UPDATE diet_plan SET user_id = ${newId} WHERE user_id = ${oldId}`;
+        await sql`UPDATE daily_stats SET user_id = ${newId} WHERE user_id = ${oldId}`;
+
+        res.json({ success: true, message: "Migração completa. Por favor, relogue." });
+    } catch (e) {
+        console.error("Migration Error:", e);
+        res.status(500).json({ error: e.message });
+    }
+});
+
 module.exports = app;
