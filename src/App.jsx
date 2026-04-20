@@ -907,7 +907,6 @@ export default function App() {
             </div>
           </div>
         )}
-      </div>
 
       <div className="glass-pane rounded-[2rem] p-6 shadow-2xl relative">
         <h3 className="font-black text-white mb-5 flex items-center gap-3 text-sm uppercase tracking-widest text-slate-400"><Calculator size={18} className="text-emerald-400"/> Diário de I.A</h3>
