@@ -529,15 +529,7 @@ export default function App() {
       console.log("[DIET AI RESULT]:", md);
       if (md.error) throw new Error(md.error);
       
-      // 3. Salvar no Plano de Dieta Principal (Dashboard)
-      await apiPost('/diet_plan', { 
-        target_calories: md.target_calories || md.targetCalories, 
-        target_protein: md.target_protein || md.targetProtein, 
-        target_carbs: md.target_carbs || md.targetCarbs, 
-        target_fat: md.target_fat || md.targetFat, 
-        meals_json: md.meals, 
-        updated_at: Date.now() 
-      });
+      // 3. O backend já salvou no diet_plan automaticamente no passo anterior
       
       showToast("Dieta extraída e salva com sucesso!"); 
       fetchData(); fetchProfile();

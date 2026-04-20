@@ -421,6 +421,29 @@ app.post('/api/analyze_diet', authenticateToken, async (req, res) => {
         }
         Extraia o máximo de detalhes possível de cada refeição.`;
         const result = await callOpenAIVision(systemPrompt, imageBase64 ? [imageBase64] : [], "Extraia as informações do plano alimentar detalhadamente.");
+        
+        if (result) {
+            const userId = USER_ID(req);
+            const dietId = `diet_${userId}`;
+            const target_calories = result.target_calories || result.targetCalories || 0;
+            const target_protein = result.target_protein || result.targetProtein || 0;
+            const target_carbs = result.target_carbs || result.targetCarbs || 0;
+            const target_fat = result.target_fat || result.targetFat || 0;
+            const meals_json = JSON.stringify(result.meals || []);
+
+            await sql`
+                INSERT INTO diet_plan (id, user_id, target_calories, target_protein, target_carbs, target_fat, meals_json, updated_at)
+                VALUES (${dietId}, ${userId}, ${target_calories}, ${target_protein}, ${target_carbs}, ${target_fat}, ${meals_json}, ${Date.now()})
+                ON CONFLICT (user_id) DO UPDATE SET 
+                    target_calories = EXCLUDED.target_calories,
+                    target_protein = EXCLUDED.target_protein,
+                    target_carbs = EXCLUDED.target_carbs,
+                    target_fat = EXCLUDED.target_fat,
+                    meals_json = EXCLUDED.meals_json,
+                    updated_at = EXCLUDED.updated_at`;
+            console.log(`[DIET SYNC] analyze_diet sincronizou diet_plan para ${userId}`);
+        }
+        
         res.json(result);
     } catch (e) { console.error('Analyze Diet Error:', e); res.status(500).json({ error: e.message }); }
 });
@@ -546,6 +569,28 @@ app.post('/api/upload_diet', authenticateToken, async (req, res) => {
             }
         } catch (aiErr) {
             console.error('[AI DIET EXTRACTION ERROR]:', aiErr);
+        }
+
+        if (dietJson) {
+            const userId = USER_ID(req);
+            const dietId = `diet_${userId}`;
+            const target_calories = dietJson.targetCalories || dietJson.target_calories || 0;
+            const target_protein = dietJson.targetProtein || dietJson.target_protein || 0;
+            const target_carbs = dietJson.targetCarbs || dietJson.target_carbs || 0;
+            const target_fat = dietJson.targetFat || dietJson.target_fat || 0;
+            const meals_json = JSON.stringify(dietJson.meals || []);
+
+            await sql`
+                INSERT INTO diet_plan (id, user_id, target_calories, target_protein, target_carbs, target_fat, meals_json, updated_at)
+                VALUES (${dietId}, ${userId}, ${target_calories}, ${target_protein}, ${target_carbs}, ${target_fat}, ${meals_json}, ${Date.now()})
+                ON CONFLICT (user_id) DO UPDATE SET 
+                    target_calories = EXCLUDED.target_calories,
+                    target_protein = EXCLUDED.target_protein,
+                    target_carbs = EXCLUDED.target_carbs,
+                    target_fat = EXCLUDED.target_fat,
+                    meals_json = EXCLUDED.meals_json,
+                    updated_at = EXCLUDED.updated_at`;
+            console.log(`[DIET SYNC] diet_plan atualizada para ${userId}`);
         }
 
         await sql`UPDATE user_profiles SET diet_pdf_url = ${blobInfo.url}, diet_json = ${dietJson ? JSON.stringify(dietJson) : null} WHERE user_id = ${USER_ID(req)}`;
