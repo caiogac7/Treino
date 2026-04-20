@@ -613,15 +613,23 @@ export default function App() {
       <div className="space-y-4 pt-4">
         <h2 className="text-xs font-bold text-slate-500 uppercase tracking-widest px-2 mb-2"><LayoutDashboard size={14} className="inline mr-1 text-indigo-500" /> Suas Fichas Salvas</h2>
         {routines.map(routine => (
-          <div key={routine.id} className="relative group">
-            <button onClick={() => { setSelectedRoutine(routine); setCurrentView('workout_day'); }} className="w-full glass-pane p-5 rounded-[2rem] flex items-center justify-between transition-all duration-300 active:scale-[0.98] border border-white/5 hover:border-indigo-500/40 hover:shadow-[0_0_20px_rgba(99,102,241,0.1)] group">
-              <div className="flex-1 text-left">
-                <h3 className="text-xl font-black text-white mb-0.5 tracking-wide">{routine.name}</h3>
-                <span className="text-xs font-bold text-indigo-400/80 uppercase tracking-widest">{routine.focus}</span>
-              </div>
-              <ChevronRight size={20} className="text-slate-500 group-hover:text-indigo-400 transition-colors" />
-            </button>
-            <button onClick={(e) => deleteRoutine(routine.id, e)} className="absolute top-1/2 right-4 -translate-y-1/2 p-3.5 text-slate-500 hover:text-red-400 transition-all opacity-0 group-hover:opacity-100 bg-slate-950/80 backdrop-blur-md rounded-2xl hover:scale-110 active:scale-95 shadow-xl border border-white/5"><Trash2 size={18} /></button>
+          <div key={routine.id} className="flex overflow-x-auto snap-x snap-mandatory scrollbar-hide rounded-[2rem]">
+            <div className="w-full shrink-0 snap-start">
+              <button onClick={() => { setSelectedRoutine(routine); setCurrentView('workout_day'); }} className="w-full glass-pane p-5 flex items-center justify-between transition-all duration-300 active:scale-[0.98] border border-white/5 hover:border-indigo-500/40 group">
+                <div className="flex-1 text-left">
+                  <h3 className="text-xl font-black text-white mb-0.5 tracking-wide">{routine.name}</h3>
+                  <span className="text-xs font-bold text-indigo-400/80 uppercase tracking-widest">{routine.focus}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <ChevronRight size={20} className="text-slate-500 group-hover:text-indigo-400 transition-colors" />
+                </div>
+              </button>
+            </div>
+            <div className="w-[80px] shrink-0 snap-end flex items-center justify-center bg-red-500/10 border-y border-r border-red-500/20">
+              <button onClick={(e) => { e.stopPropagation(); deleteRoutine(routine.id, e); }} className="p-4 text-red-500 hover:scale-110 active:scale-95 transition-all">
+                <Trash2 size={24} />
+              </button>
+            </div>
           </div>
         ))}
       </div>
