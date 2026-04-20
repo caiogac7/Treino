@@ -152,6 +152,17 @@ export default function App() {
   const [showEditDateModal, setShowEditDateModal] = useState(false);
   const [showResetModal, setShowResetModal] = useState(false);
 
+  // Profile Edit States
+  const [editName, setEditName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [newPass, setNewPass] = useState('');
+
+  // Sync profile states when userProfile changes
+  useEffect(() => {
+    if (userProfile.name) setEditName(userProfile.name);
+    if (userProfile.phone) setEditPhone(userProfile.phone);
+  }, [userProfile]);
+
   const showToast = (message, type = 'success') => setToast({ show: true, message, type });
 
   // --- Relógio da Jornada ---
@@ -1121,10 +1132,6 @@ export default function App() {
   );
 
   const renderProfile = () => {
-    const [editName, setEditName] = useState(userProfile.name || '');
-    const [editPhone, setEditPhone] = useState(userProfile.phone || '');
-    const [newPass, setNewPass] = useState('');
-
     return (
       <div className="space-y-6 pb-20 animate-in slide-in-from-right-8 duration-500">
         {/* AVATAR UPLOAD */}

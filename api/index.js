@@ -28,6 +28,11 @@ const PORT = process.env.PORT || 3001;
         await sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS phone text`;
         
         await sql`CREATE TABLE IF NOT EXISTS diet_plan (id text, user_id text REFERENCES users(id) ON DELETE CASCADE, target_calories integer, target_protein integer, target_carbs integer, target_fat integer, meals_json text, updated_at bigint, PRIMARY KEY(id, user_id))`;
+        await sql`ALTER TABLE diet_plan ADD COLUMN IF NOT EXISTS target_carbs integer`;
+        await sql`ALTER TABLE diet_plan ADD COLUMN IF NOT EXISTS target_fat integer`;
+        await sql`ALTER TABLE diet_plan ADD COLUMN IF NOT EXISTS meals_json text`;
+        await sql`ALTER TABLE diet_plan ADD COLUMN IF NOT EXISTS updated_at bigint`;
+
         await sql`CREATE TABLE IF NOT EXISTS daily_stats (id text, user_id text REFERENCES users(id) ON DELETE CASCADE, streak integer, last_workout_date text, PRIMARY KEY(id, user_id))`;
         await sql`CREATE TABLE IF NOT EXISTS progress_snapshots (id text PRIMARY KEY, user_id text REFERENCES users(id) ON DELETE CASCADE, photo_url text, weight real, date text, notes text, created_at bigint, photos_json text)`;
         
@@ -218,29 +223,43 @@ app.delete('/api/food_logs/:id', authenticateToken, async (req, res) => {
 // ==========================================
 app.get('/api/diet_plan', authenticateToken, async (req, res) => {
     try {
-        const rows = await sql`SELECT * FROM diet_plan WHERE user_id = ${USER_ID(req)} LIMIT 1`;
+        const userId = USER_ID(req);
+        console.log(`[DIET] Buscando plano para: ${userId}`);
+        const rows = await sql`SELECT * FROM diet_plan WHERE user_id = ${userId} LIMIT 1`;
+        console.log(`[DIET] Encontrado: ${rows.length > 0 ? 'SIM' : 'NÃO'}`);
         res.json(rows[0] || null);
-    } catch (e) { res.status(500).json({ error: e.message }); }
+    } catch (e) { 
+        console.error(`[DIET GET ERROR]:`, e);
+        res.status(500).json({ error: e.message }); 
+    }
 });
 
 app.post('/api/diet_plan', authenticateToken, async (req, res) => {
     try {
+        const userId = USER_ID(req);
         const { target_calories, target_protein, target_carbs, target_fat, meals_json, updated_at } = req.body;
-        const exists = await sql`SELECT id FROM diet_plan WHERE user_id = ${USER_ID(req)}`;
+        console.log(`[DIET] Salvando plano para: ${userId}, calorias: ${target_calories}`);
+        
+        const exists = await sql`SELECT id FROM diet_plan WHERE user_id = ${userId}`;
         if (exists.length > 0) {
             await sql`
                 UPDATE diet_plan SET 
                 target_calories = ${target_calories}, target_protein = ${target_protein}, 
                 target_carbs = ${target_carbs}, target_fat = ${target_fat}, 
                 meals_json = ${JSON.stringify(meals_json)}, updated_at = ${updated_at} 
-                WHERE user_id = ${USER_ID(req)}`;
+                WHERE user_id = ${userId}`;
+            console.log(`[DIET] Plano atualizado.`);
         } else {
             await sql`
                 INSERT INTO diet_plan (id, user_id, target_calories, target_protein, target_carbs, target_fat, meals_json, updated_at) 
-                VALUES ('current', ${USER_ID(req)}, ${target_calories}, ${target_protein}, ${target_carbs}, ${target_fat}, ${JSON.stringify(meals_json)}, ${updated_at})`;
+                VALUES ('current', ${userId}, ${target_calories}, ${target_protein}, ${target_carbs}, ${target_fat}, ${JSON.stringify(meals_json)}, ${updated_at})`;
+            console.log(`[DIET] Novo plano inserido.`);
         }
         res.json({ success: true });
-    } catch (e) { res.status(500).json({ error: e.message }); }
+    } catch (e) { 
+        console.error(`[DIET POST ERROR]:`, e);
+        res.status(500).json({ error: e.message }); 
+    }
 });
 
 
