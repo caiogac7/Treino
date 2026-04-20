@@ -140,6 +140,8 @@ export default function App() {
   const [patientMode, setPatientMode] = useState(null);
   const [routineInputText, setRoutineInputText] = useState('');
   const [routineInputFiles, setRoutineInputFiles] = useState([]);
+  const [editingFoodLog, setEditingFoodLog] = useState(null);
+  const [showEditFoodModal, setShowEditFoodModal] = useState(false);
   const [progressSnapshots, setProgressSnapshots] = useState([]);
   const [progressUploadFiles, setProgressUploadFiles] = useState([]);
   const [newProgressNotes, setNewProgressNotes] = useState('');
@@ -550,6 +552,24 @@ export default function App() {
 
   const deleteProgress = async (id) => { await apiDelete(`/progress_snapshots/${id}`); fetchData(); };
 
+  const handleUpdateFoodLog = async (e) => {
+    e.preventDefault();
+    if (!editingFoodLog || !user) return;
+    try {
+      await apiPost(`/food_logs/${editingFoodLog.id}`, { 
+        summary: editingFoodLog.summary,
+        calories: Number(editingFoodLog.calories),
+        protein: Number(editingFoodLog.protein),
+        carbs: Number(editingFoodLog.carbs),
+        fat: Number(editingFoodLog.fat)
+      }, 'PUT');
+      setEditingFoodLog(null);
+      setShowEditFoodModal(false);
+      showToast("Refeição atualizada!");
+      fetchData();
+    } catch (err) { showToast("Erro ao atualizar", "error"); }
+  };
+
   const handleDietUpload = async (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
@@ -741,7 +761,8 @@ export default function App() {
       </div>
     </div>
   );
-
+  
+  const renderRoutines = () => (
     <div className="space-y-6 pb-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <div className="glass-pane rounded-[2rem] p-6 shadow-xl relative overflow-hidden group border border-indigo-500/10">
         <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-500/5 rounded-full blur-3xl -mr-10 -mt-10"></div>
@@ -1030,23 +1051,42 @@ export default function App() {
       </div>
 
       {todaysFoodLogs.length > 0 && (
-        <div className="space-y-3 pt-2">
+        <div className="space-y-4 pt-2">
           <h2 className="text-xs font-bold text-slate-500 uppercase tracking-widest px-2 mb-2"><History size={14} className="inline mr-1 text-rose-400" /> Histórico de Hoje</h2>
+          <p className="text-[10px] text-slate-500 px-2 italic">Arraste para o lado para editar ou excluir</p>
           {todaysFoodLogs.map(log => (
-            <div key={log.id} className="glass-pane rounded-[2rem] p-5 shadow-lg border border-white/5 flex items-center justify-between group">
-              <div>
-                <h4 className="font-black text-white text-lg leading-tight mb-1">{log.summary}</h4>
-                <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-rose-300">
-                  <span className="bg-rose-500/20 px-2 py-0.5 rounded-md">{log.calories} kcal</span>
-                  <span className="text-slate-400">•</span>
-                  <span>{log.protein}g P</span>
-                  <span className="text-slate-400">•</span>
-                  <span>{log.carbs}g C</span>
+            <div key={log.id} className="relative overflow-x-auto snap-x snap-mandatory scrollbar-hide">
+              <div className="flex h-full min-w-[120%]">
+                <div className="snap-start w-[85%] shrink-0">
+                  <div className="glass-pane rounded-[2rem] p-5 shadow-lg border border-white/5 flex items-center justify-between">
+                    <div>
+                      <h4 className="font-black text-white text-lg leading-tight mb-1">{log.summary}</h4>
+                      <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-rose-300">
+                        <span className="bg-rose-500/20 px-2 py-0.5 rounded-md">{log.calories} kcal</span>
+                        <span className="text-slate-400">•</span>
+                        <span>{log.protein}g P</span>
+                        <span className="text-slate-400">•</span>
+                        <span>{log.carbs}g C</span>
+                      </div>
+                    </div>
+                    <ChevronRight size={16} className="text-slate-600 animate-pulse ml-2" />
+                  </div>
+                </div>
+                <div className="snap-end flex gap-2 pl-3 items-center w-[35%]">
+                  <button 
+                    onClick={() => { setEditingFoodLog({...log}); setShowEditFoodModal(true); }} 
+                    className="h-[80%] flex-1 bg-indigo-600 text-white rounded-2xl flex flex-col items-center justify-center gap-1 font-black text-[10px] uppercase shadow-lg active:scale-95 transition-transform"
+                  >
+                    <Edit2 size={16} /> Edit
+                  </button>
+                  <button 
+                    onClick={() => deleteFoodLog(log.id)} 
+                    className="h-[80%] flex-1 bg-rose-600 text-white rounded-2xl flex flex-col items-center justify-center gap-1 font-black text-[10px] uppercase shadow-lg active:scale-95 transition-transform mr-4"
+                  >
+                    <Trash2 size={16} /> Del
+                  </button>
                 </div>
               </div>
-              <button onClick={() => deleteFoodLog(log.id)} className="p-3 text-slate-500 hover:text-rose-400 transition-colors opacity-0 group-hover:opacity-100 bg-slate-900/50 rounded-2xl">
-                <Trash2 size={18} />
-              </button>
             </div>
           ))}
         </div>
@@ -1413,12 +1453,58 @@ export default function App() {
     );
   };
 
+  const renderEditFoodModal = () => {
+    if (!showEditFoodModal || !editingFoodLog) return null;
+    return (
+      <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-slate-950/90 backdrop-blur-md animate-in fade-in duration-300">
+        <div className="w-full max-w-md bg-slate-900 rounded-[2.5rem] border border-white/10 p-8 shadow-2xl animate-in zoom-in-95 duration-300">
+          <h3 className="text-xl font-black text-white mb-6 flex items-center gap-2">
+            <Edit2 size={24} className="text-indigo-400" /> Editar Refeição
+          </h3>
+          <div className="space-y-4">
+            <div>
+              <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Descrição</label>
+              <input 
+                value={editingFoodLog.summary} 
+                onChange={e => setEditingFoodLog({...editingFoodLog, summary: e.target.value})}
+                className="w-full bg-slate-950 border border-white/5 rounded-xl p-4 text-white text-sm outline-none focus:border-indigo-500 transition-all"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+               <div>
+                  <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Calorias (kcal)</label>
+                  <input type="number" value={editingFoodLog.calories} onChange={e => setEditingFoodLog({...editingFoodLog, calories: e.target.value})} className="w-full bg-slate-950 border border-white/5 rounded-xl p-4 text-white text-sm outline-none focus:border-indigo-500 transition-all" />
+               </div>
+               <div>
+                  <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Proteína (g)</label>
+                  <input type="number" value={editingFoodLog.protein} onChange={e => setEditingFoodLog({...editingFoodLog, protein: e.target.value})} className="w-full bg-slate-950 border border-white/5 rounded-xl p-4 text-white text-sm outline-none focus:border-indigo-500 transition-all" />
+               </div>
+               <div>
+                  <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Carboidratos (g)</label>
+                  <input type="number" value={editingFoodLog.carbs} onChange={e => setEditingFoodLog({...editingFoodLog, carbs: e.target.value})} className="w-full bg-slate-950 border border-white/5 rounded-xl p-4 text-white text-sm outline-none focus:border-indigo-500 transition-all" />
+               </div>
+               <div>
+                  <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">Gorduras (g)</label>
+                  <input type="number" value={editingFoodLog.fat} onChange={e => setEditingFoodLog({...editingFoodLog, fat: e.target.value})} className="w-full bg-slate-950 border border-white/5 rounded-xl p-4 text-white text-sm outline-none focus:border-indigo-500 transition-all" />
+               </div>
+            </div>
+          </div>
+          <div className="flex gap-3 mt-8">
+            <button onClick={() => setShowEditFoodModal(false)} className="flex-1 bg-slate-800 text-slate-400 font-bold py-4 rounded-xl active:scale-95 transition-all">Cancelar</button>
+            <button onClick={handleUpdateFoodLog} className="flex-1 bg-indigo-600 text-white font-black py-4 rounded-xl shadow-lg active:scale-95 transition-all">Salvar</button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   if (loading) return <div className="h-[100dvh] w-full bg-slate-950 flex items-center justify-center"><Loader2 className="w-12 h-12 animate-spin text-emerald-500 drop-shadow-xl" /></div>;
   if (!user || (!user.token && !localStorage.getItem('@treino-dieta-token'))) return <LoginScreen onLogin={u => setUser(u)} />;
 
   return (
     <div className="h-[100dvh] w-full bg-slate-950 text-slate-100 font-sans selection:bg-emerald-500/30 flex flex-col overflow-hidden">
       {toast.show && <Toast message={toast.message} type={toast.type} onClose={() => setToast({...toast, show: false})} />}
+      {renderEditFoodModal()}
       
       {renderHeader()}
 

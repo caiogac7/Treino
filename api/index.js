@@ -205,14 +205,25 @@ app.get('/api/food_logs', authenticateToken, async (req, res) => {
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/api/food_logs', authenticateToken, async (req, res) => {
-    try {
-        const { id, date, summary, original_text, calories, protein, carbs, fat, created_at } = req.body;
-        const result = await sql`
             INSERT INTO food_logs (id, user_id, date, summary, original_text, calories, protein, carbs, fat, created_at) 
             VALUES (${id}, ${USER_ID(req)}, ${date}, ${summary}, ${original_text || null}, ${calories}, ${protein}, ${carbs}, ${fat}, ${created_at}) 
             RETURNING *`;
         res.json(result[0]);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.put('/api/food_logs/:id', authenticateToken, async (req, res) => {
+    try {
+        const { summary, calories, protein, carbs, fat } = req.body;
+        await sql`
+            UPDATE food_logs 
+            SET summary = ${summary}, 
+                calories = ${calories}, 
+                protein = ${protein}, 
+                carbs = ${carbs}, 
+                fat = ${fat} 
+            WHERE id = ${req.params.id} AND user_id = ${USER_ID(req)}`;
+        res.json({ success: true });
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
