@@ -112,6 +112,7 @@ export default function App() {
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
   const [isImportingDiet, setIsImportingDiet] = useState(false);
   const [isCalculatingMeal, setIsCalculatingMeal] = useState(false);
+  const [showDietDetails, setShowDietDetails] = useState(false);
   
   // Inputs
   const [newLog, setNewLog] = useState({ weight: '', sets: '', reps: '' });
@@ -809,96 +810,102 @@ export default function App() {
 
     return (
       <div className="space-y-6 pb-20">
-      {dietPlan && (
-        <div className="bg-gradient-to-br from-rose-950/40 via-orange-950/20 to-slate-950 border border-rose-500/20 rounded-[2rem] p-7 shadow-2xl relative overflow-hidden group mb-6 animate-in fade-in slide-in-from-top-4 duration-700">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-rose-500/10 rounded-full blur-3xl -mr-10 -mt-10"></div>
-          <Award className="absolute -right-4 -bottom-4 text-rose-500/5 group-hover:text-rose-500/10 transition-colors duration-1000 rotate-12" size={120} />
-          <h3 className="text-rose-400 font-bold mb-2 text-xs uppercase tracking-widest flex items-center gap-2 relative z-10"><Apple size={14}/> Dieta Ativa</h3>
-          <p className="text-white text-3xl font-black mb-6 relative z-10">{dietPlan.targetCalories || 2000} <span className="text-base font-semibold text-rose-200">kcal alvo</span></p>
-          
-          <div className="grid grid-cols-3 gap-3 mb-6 relative z-10">
-            <div className="bg-slate-950/50 p-3 rounded-2xl border border-white/5 text-center">
-              <p className="text-[10px] font-bold text-blue-400 uppercase tracking-widest mb-1">Proteína</p>
-              <p className="text-lg font-black text-white">{dietPlan.targetProtein}g</p>
-            </div>
-            <div className="bg-slate-950/50 p-3 rounded-2xl border border-white/5 text-center">
-              <p className="text-[10px] font-bold text-amber-400 uppercase tracking-widest mb-1">Carbs</p>
-              <p className="text-lg font-black text-white">{dietPlan.targetCarbs}g</p>
-            </div>
-            <div className="bg-slate-950/50 p-3 rounded-2xl border border-white/5 text-center">
-              <p className="text-[10px] font-bold text-purple-400 uppercase tracking-widest mb-1">Gordura</p>
-              <p className="text-lg font-black text-white">{dietPlan.targetFat}g</p>
-            </div>
-          </div>
-
-          <div className="space-y-3 relative z-10 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
-            {dietPlan.meals?.map((meal, idx) => (
-              <div key={idx} className="bg-slate-950/40 p-4 rounded-xl border border-white/5">
-                <h4 className="text-sm font-black text-rose-300">{meal.name}</h4>
-                <p className="text-xs text-slate-300 mt-1 leading-relaxed">{meal.details}</p>
-              </div>
-            ))}
+        {/* HEADER DA SEÇÃO COM BOTÃO DE UPLOAD OTIMIZADO */}
+        <div className="flex justify-between items-center px-2">
+          <h2 className="text-2xl font-black text-white flex items-center gap-3">
+            <Apple className="text-rose-400" size={28} /> Nutrição
+          </h2>
+          <div className="flex items-center gap-2">
+             <input type="file" accept="application/pdf,image/*" className="hidden" id="dietPdf" onChange={handleDietUpload} />
+             <button 
+               onClick={() => document.getElementById('dietPdf')?.click()}
+               disabled={isImportingDiet}
+               className="bg-white/5 border border-white/10 hover:bg-white/10 text-rose-400 p-3 rounded-2xl transition-all active:scale-95 flex items-center gap-2 shadow-lg"
+               title="Atualizar Dieta"
+             >
+               {isImportingDiet ? <Loader2 className="animate-spin" size={20}/> : <Upload size={20}/>}
+             </button>
+             {userProfile.diet_pdf_url && (
+                <button 
+                  onClick={() => window.open(`${API_URL}/view_blob?url=${encodeURIComponent(userProfile.diet_pdf_url)}&token=${user.token}`, '_blank')}
+                  className="bg-white/5 border border-white/10 text-slate-400 p-3 rounded-2xl hover:text-white transition-all shadow-lg"
+                >
+                  <Eye size={20}/>
+                </button>
+             )}
           </div>
         </div>
-      )}
 
-      <div className="glass-pane rounded-[2rem] p-6 shadow-2xl relative overflow-hidden">
-        <div className="flex justify-between items-center mb-6">
-          <h3 className="font-black text-white flex items-center gap-2 text-sm uppercase tracking-widest text-slate-400">
-            <FileText size={18} className="text-emerald-400"/> Atualizar Dieta (PDF/Foto)
-          </h3>
-          {userProfile.diet_pdf_url && (
+        {dietPlan && (
+          <div className="bg-gradient-to-br from-rose-950/40 via-orange-950/20 to-slate-950 border border-rose-500/20 rounded-[2.5rem] p-6 shadow-2xl relative overflow-hidden group transition-all duration-500">
+            <div className="absolute top-0 right-0 w-32 h-32 bg-rose-500/10 rounded-full blur-3xl -mr-10 -mt-10"></div>
+            
             <button 
-              onClick={() => window.open(`${API_URL}/view_blob?url=${encodeURIComponent(userProfile.diet_pdf_url)}&token=${user.token}`, '_blank')}
-              className="bg-emerald-500/20 text-emerald-400 px-4 py-2 rounded-xl text-xs font-black uppercase hover:bg-emerald-500/30 transition-all flex items-center gap-2"
+              onClick={() => setShowDietDetails(!showDietDetails)}
+              className="w-full flex justify-between items-center relative z-10 text-left"
             >
-              <Eye size={14}/> Ver Arquivo
-            </button>
-          )}
-        </div>
-        <div className="bg-slate-950/50 border border-dashed border-white/10 rounded-2xl p-6 text-center">
-          <input type="file" accept="application/pdf,image/*" className="hidden" id="dietPdf" onChange={handleDietUpload} />
-          <p className="text-slate-400 text-xs mb-4">Escolha um PDF ou Foto da sua dieta para que a IA extraia suas metas.</p>
-          <button 
-             onClick={() => document.getElementById('dietPdf')?.click()}
-             disabled={isImportingDiet}
-             className="bg-white/5 border border-white/10 hover:bg-white/10 text-white px-6 py-3 rounded-xl font-bold transition-all inline-flex items-center gap-2"
-          >
-            {isImportingDiet ? <Loader2 className="animate-spin" size={18}/> : <Upload size={18}/>} 
-            {dietPlan ? 'Substituir Dieta' : 'Enviar Dieta'}
-          </button>
-        </div>
-
-        {/* Preview do que a IA acabou de extrair */}
-        {dietPreview && (
-          <div className="mt-6 bg-emerald-500/5 border border-emerald-500/20 rounded-2xl p-5 animate-in zoom-in-95 duration-500">
-            <div className="flex justify-between items-center mb-4">
-              <h4 className="text-emerald-400 font-black text-xs uppercase tracking-widest flex items-center gap-2">
-                <CheckCircle2 size={14}/> Extraído com Sucesso
-              </h4>
-              <button onClick={() => setDietPreview(null)} className="text-slate-500 hover:text-white"><X size={16}/></button>
-            </div>
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-2">
-                <div className="bg-slate-950/40 p-3 rounded-xl border border-white/5">
-                  <p className="text-[10px] text-slate-500 uppercase font-bold">Calorias</p>
-                  <p className="text-sm font-black text-white">{dietPreview.target_calories || dietPreview.targetCalories} kcal</p>
-                </div>
-                <div className="bg-slate-950/40 p-3 rounded-xl border border-white/5">
-                  <p className="text-[10px] text-slate-500 uppercase font-bold">Proteína</p>
-                  <p className="text-sm font-black text-white">{dietPreview.target_protein || dietPreview.targetProtein}g</p>
-                </div>
+              <div>
+                <h3 className="text-rose-400 font-bold mb-1 text-[10px] uppercase tracking-widest flex items-center gap-2"><Award size={14}/> Plano Atual</h3>
+                <p className="text-white text-2xl font-black">{dietPlan.targetCalories || 2000} <span className="text-sm font-semibold text-rose-200/50">kcal/dia</span></p>
               </div>
-              <div className="max-h-[200px] overflow-y-auto space-y-2 pr-1 custom-scrollbar">
-                {dietPreview.meals?.map((m, i) => (
-                  <div key={i} className="text-xs border-l-2 border-emerald-500/30 pl-3 py-1">
-                    <p className="font-bold text-white mb-0.5">{m.name}</p>
-                    <p className="text-slate-400">{m.details}</p>
+              <div className={`p-2 rounded-xl bg-white/5 text-slate-400 transition-transform duration-300 ${showDietDetails ? 'rotate-180' : ''}`}>
+                <ChevronDown size={20} />
+              </div>
+            </button>
+            
+            {showDietDetails && (
+              <div className="mt-6 space-y-6 animate-in fade-in slide-in-from-top-4 duration-500">
+                <div className="grid grid-cols-3 gap-3 relative z-10">
+                  <div className="bg-slate-950/50 p-3 rounded-2xl border border-white/5 text-center">
+                    <p className="text-[10px] font-bold text-blue-400 uppercase tracking-widest mb-1">Prot</p>
+                    <p className="text-lg font-black text-white">{dietPlan.targetProtein}g</p>
+                  </div>
+                  <div className="bg-slate-950/50 p-3 rounded-2xl border border-white/5 text-center">
+                    <p className="text-[10px] font-bold text-amber-400 uppercase tracking-widest mb-1">Carbs</p>
+                    <p className="text-lg font-black text-white">{dietPlan.targetCarbs}g</p>
+                  </div>
+                  <div className="bg-slate-950/50 p-3 rounded-2xl border border-white/5 text-center">
+                    <p className="text-[10px] font-bold text-purple-400 uppercase tracking-widest mb-1">Gord</p>
+                    <p className="text-lg font-black text-white">{dietPlan.targetFat}g</p>
+                  </div>
+                </div>
+
+                <div className="space-y-3 relative z-10 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar border-t border-white/5 pt-4">
+                  {dietPlan.meals?.map((meal, idx) => (
+                    <div key={idx} className="bg-slate-950/40 p-4 rounded-2xl border border-white/5 hover:border-rose-500/20 transition-colors">
+                      <h4 className="text-sm font-black text-rose-300">{meal.name}</h4>
+                      <p className="text-xs text-slate-300 mt-1 leading-relaxed">{meal.details}</p>
                     </div>
                   ))}
                 </div>
               </div>
+            )}
+          </div>
+        )}
+
+        {/* Preview do que a IA acabou de extrair (Mantido para confirmação do usuário) */}
+        {dietPreview && (
+          <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-[2.5rem] p-6 animate-in zoom-in-95 duration-500 relative overflow-hidden">
+            <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-500/10 rounded-full blur-2xl -mr-8 -mt-8"></div>
+            <div className="flex justify-between items-center mb-4 relative z-10">
+              <h4 className="text-emerald-400 font-black text-xs uppercase tracking-widest flex items-center gap-2">
+                <CheckCircle2 size={16}/> Dieta Extraída
+              </h4>
+              <button onClick={() => setDietPreview(null)} className="text-slate-500 hover:text-white p-1"><X size={18}/></button>
             </div>
+            <div className="space-y-4 relative z-10">
+              <div className="grid grid-cols-2 gap-2">
+                <div className="bg-slate-950/60 p-4 rounded-2xl border border-white/5">
+                  <p className="text-[9px] text-slate-500 uppercase font-black mb-1">Calorias</p>
+                  <p className="text-lg font-black text-white">{dietPreview.target_calories || dietPreview.targetCalories} kcal</p>
+                </div>
+                <div className="bg-slate-950/60 p-4 rounded-2xl border border-white/5">
+                  <p className="text-[9px] text-slate-500 uppercase font-black mb-1">Proteína</p>
+                  <p className="text-lg font-black text-white">{dietPreview.target_protein || dietPreview.targetProtein}g</p>
+                </div>
+              </div>
+            </div>
+          </div>
         )}
       </div>
 
