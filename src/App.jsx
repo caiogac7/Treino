@@ -918,6 +918,19 @@ export default function App() {
             onChange={(e) => setMealText(e.target.value)}
           />
           <div className="flex justify-between items-center mt-4">
+            <input 
+              type="file" 
+              accept="image/*" 
+              className="hidden" 
+              ref={mealImageRef} 
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) {
+                  setMealFile(file);
+                  showToast("Foto da refeição selecionada!");
+                }
+              }} 
+            />
             <button type="button" onClick={() => mealImageRef.current?.click()} className="flex items-center gap-2 bg-white/5 hover:bg-white/10 px-4 py-2 rounded-xl text-slate-300 text-sm font-bold transition-all">
               <Camera size={18} className={mealFile ? "text-emerald-400" : "text-slate-400"} /> 
               {mealFile ? 'Foto Pronta' : 'Tirar Foto'}
