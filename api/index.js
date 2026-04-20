@@ -736,7 +736,6 @@ app.post('/api/profile/update_diet_file', authenticateToken, async (req, res) =>
 });
 
 // --- EXERCISE GIFs PROXY (GYMO INTEGRATION) ---
-app.get('/api/exercise_image/:name', authenticateToken, async (req, res) => {
 const EXERCISE_TRANSLATIONS = {
     'supino reto': 'bench press',
     'supino inclinado': 'inclined bench press',
@@ -768,18 +767,13 @@ const cleanExerciseName = (name) => {
         .replace(/\s+/g, " ") // Remove espaços duplos
         .trim();
     
-    // Tenta traduzir o nome limpo ou partes dele
     if (EXERCISE_TRANSLATIONS[clean]) return EXERCISE_TRANSLATIONS[clean];
-    
-    // Fallback: se tiver algo como "leg press 45", tenta pegar só "leg press"
     for (const key in EXERCISE_TRANSLATIONS) {
         if (clean.includes(key)) return EXERCISE_TRANSLATIONS[key];
     }
-    
     return clean;
 };
 
-// --- EXERCISE GIFs PROXY (GYMO INTEGRATION) ---
 app.get('/api/exercise_image/:name', authenticateToken, async (req, res) => {
     try {
         const { name } = req.params;
