@@ -23,10 +23,10 @@ const PORT = process.env.PORT || 3001;
     const runDDL = async (query) => { try { await query; } catch(e) { console.error("DDL Step skipped/failed:", e.message); } };
     
     await runDDL(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone text`);
-    await runDDL(sql`CREATE TABLE IF NOT EXISTS user_profiles (user_id text REFERENCES users(id) ON DELETE CASCADE, role text, nutritionist_id text REFERENCES users(id), PRIMARY KEY(user_id), diet_pdf_url text, diet_json jsonb, profile_picture_url text)`);
+    await runDDL(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_picture_url text`);
+    await runDDL(sql`CREATE TABLE IF NOT EXISTS user_profiles (user_id text REFERENCES users(id) ON DELETE CASCADE, role text, nutritionist_id text REFERENCES users(id), PRIMARY KEY(user_id), diet_pdf_url text, diet_json jsonb)`);
     await runDDL(sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS diet_pdf_url text`);
     await runDDL(sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS diet_json jsonb`);
-    await runDDL(sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS profile_picture_url text`);
     
     await runDDL(sql`CREATE TABLE IF NOT EXISTS diet_plan (id text, user_id text REFERENCES users(id) ON DELETE CASCADE, target_calories integer, target_protein integer, target_carbs integer, target_fat integer, meals_json text, updated_at bigint, PRIMARY KEY(id, user_id))`);
     await runDDL(sql`ALTER TABLE diet_plan ADD COLUMN IF NOT EXISTS target_carbs integer`);
@@ -557,7 +557,7 @@ app.get('/api/profile', authenticateToken, async (req, res) => {
     try {
         const userId = req.user.id;
         const result = await sql`
-            SELECT u.id, u.name, u.phone, p.role, p.profile_picture_url, p.diet_pdf_url, p.diet_json 
+            SELECT u.id, u.name, u.phone, u.profile_picture_url, p.role, p.diet_pdf_url, p.diet_json 
             FROM users u
             LEFT JOIN user_profiles p ON p.user_id = u.id
             WHERE u.id = ${userId}`;
@@ -570,7 +570,7 @@ app.post('/api/profile', authenticateToken, async (req, res) => {
         const { name, phone, profilePictureBase64 } = req.body;
         const userId = req.user.id;
         
-        // 1. Atualizar dados básicos
+        // 1. Atualizar dados básicos (Nome e Telefone)
         await sql`UPDATE users SET 
             name = COALESCE(${name}, name),
             phone = COALESCE(${phone}, phone)
@@ -586,9 +586,10 @@ app.post('/api/profile', authenticateToken, async (req, res) => {
             });
             finalPicUrl = blobInfo.url;
             
-            await sql`UPDATE user_profiles SET 
+            // Salva a Foto na tabela USERS
+            await sql`UPDATE users SET 
                 profile_picture_url = ${finalPicUrl} 
-                WHERE user_id = ${userId}`;
+                WHERE id = ${userId}`;
         }
         
         res.json({ success: true, profile_picture_url: finalPicUrl });
