@@ -205,6 +205,10 @@ app.get('/api/food_logs', authenticateToken, async (req, res) => {
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+app.post('/api/food_logs', authenticateToken, async (req, res) => {
+    try {
+        const { id, date, summary, original_text, calories, protein, carbs, fat, created_at } = req.body;
+        const result = await sql`
             INSERT INTO food_logs (id, user_id, date, summary, original_text, calories, protein, carbs, fat, created_at) 
             VALUES (${id}, ${USER_ID(req)}, ${date}, ${summary}, ${original_text || null}, ${calories}, ${protein}, ${carbs}, ${fat}, ${created_at}) 
             RETURNING *`;

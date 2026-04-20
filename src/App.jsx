@@ -6,7 +6,7 @@ import {
   UtensilsCrossed, Award, ImageOff, Camera, Loader2, Trash2,
   Images, FileText, PieChart, Send, X, ArrowLeft, Upload,
   Heart, Edit2, Edit3, AlertTriangle, RefreshCw, Plus, Target,
-  Calculator, Eye, User, Settings, Phone, Lock, Sparkles, Zap
+  Calculator, Eye, User, Settings, Phone, Lock, Sparkles, Zap, MessageSquare
 } from 'lucide-react';
 import LoginScreen from './Login';
 
@@ -1498,6 +1498,22 @@ export default function App() {
     );
   };
 
+  const renderFeedbackButton = () => {
+    const subject = encodeURIComponent("[FEEDBACK] Treino & Dieta - Erro ou Melhoria");
+    const body = encodeURIComponent("Olá Caio!\n\nEstou enviando um feedback sobre o app.\n\nTipo: [Erro / Melhoria]\nDescrição do feedback:\n\n---\nEnviado do App.");
+    const mailto = `mailto:Caiogarcia2020@gmail.com?subject=${subject}&body=${body}`;
+
+    return (
+      <a 
+        href={mailto}
+        className="fixed bottom-24 right-5 z-[50] bg-indigo-600/80 backdrop-blur-md text-white p-3.5 rounded-2xl shadow-2xl border border-white/20 hover:scale-110 active:scale-95 transition-all animate-in slide-in-from-right-10 duration-700"
+        title="Enviar Feedback"
+      >
+        <MessageSquare size={24} />
+      </a>
+    );
+  };
+
   if (loading) return <div className="h-[100dvh] w-full bg-slate-950 flex items-center justify-center"><Loader2 className="w-12 h-12 animate-spin text-emerald-500 drop-shadow-xl" /></div>;
   if (!user || (!user.token && !localStorage.getItem('@treino-dieta-token'))) return <LoginScreen onLogin={u => setUser(u)} />;
 
@@ -1505,6 +1521,7 @@ export default function App() {
     <div className="h-[100dvh] w-full bg-slate-950 text-slate-100 font-sans selection:bg-emerald-500/30 flex flex-col overflow-hidden">
       {toast.show && <Toast message={toast.message} type={toast.type} onClose={() => setToast({...toast, show: false})} />}
       {renderEditFoodModal()}
+      {renderFeedbackButton()}
       
       {renderHeader()}
 
