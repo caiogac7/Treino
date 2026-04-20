@@ -6,7 +6,7 @@ import {
   UtensilsCrossed, Award, ImageOff, Camera, Loader2, Trash2,
   Images, FileText, PieChart, Send, X, ArrowLeft, Upload,
   Heart, Edit2, Edit3, AlertTriangle, RefreshCw, Plus, Target,
-  Calculator, Eye, Award, User, Settings, Phone, Lock
+  Calculator, Eye, User, Settings, Phone, Lock
 } from 'lucide-react';
 import LoginScreen from './Login';
 
