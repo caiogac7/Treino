@@ -21,8 +21,11 @@ const PORT = process.env.PORT || 3001;
 // AUTO-FIX DATABASE TABLES
 (async () => {
     try {
-        await sql`CREATE TABLE IF NOT EXISTS user_profiles (user_id text REFERENCES users(id) ON DELETE CASCADE, role text, nutritionist_id text REFERENCES users(id), PRIMARY KEY(user_id), diet_pdf_url text)`;
+        await sql`CREATE TABLE IF NOT EXISTS user_profiles (user_id text REFERENCES users(id) ON DELETE CASCADE, role text, nutritionist_id text REFERENCES users(id), PRIMARY KEY(user_id), diet_pdf_url text, diet_json jsonb, profile_picture_url text, phone text)`;
         await sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS diet_pdf_url text`;
+        await sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS diet_json jsonb`;
+        await sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS profile_picture_url text`;
+        await sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS phone text`;
         await sql`CREATE TABLE IF NOT EXISTS progress_snapshots (id text PRIMARY KEY, user_id text REFERENCES users(id) ON DELETE CASCADE, photo_url text, weight real, date text, notes text, created_at bigint, photos_json text)`;
         
         // MIGRATION: Se photos_json estiver nulo mas photo_url existir, popula o json.
@@ -462,18 +465,58 @@ app.get('/api/view_blob', authenticateToken, async (req, res) => {
 
 app.post('/api/upload_diet', authenticateToken, async (req, res) => {
     try {
-        const { pdfBase64 } = req.body;
-        if (!pdfBase64) return res.status(400).json({ error: "Arquivo PDF não fornecido" });
+        const { pdfBase64, imageBase64 } = req.body;
+        const base64 = pdfBase64 || imageBase64;
+        if (!base64) return res.status(400).json({ error: "Arquivo não fornecido" });
         
-        const buffer = Buffer.from(pdfBase64, 'base64');
-        const filename = `diet-${USER_ID(req)}-${Date.now()}.pdf`;
-        
+        const buffer = Buffer.from(base64, 'base64');
+        const filename = `diet-${USER_ID(req)}-${Date.now()}.${pdfBase64 ? 'pdf' : 'jpg'}`;
         const blobInfo = await put(filename, buffer, { access: 'private', token: process.env.BLOB_READ_WRITE_TOKEN });
         
-        await sql`UPDATE user_profiles SET diet_pdf_url = ${blobInfo.url} WHERE user_id = ${USER_ID(req)}`;
+        // --- EXTRAÇÃO VIA IA (OPENAI) ---
+        let dietJson = null;
+        try {
+            const fetchMod = (await import('node-fetch')).default;
+            const doFetch = typeof fetch !== 'undefined' ? fetch : fetchMod;
+            
+            const prompt = `Analise este arquivo de dieta. Extraia o planeamento e resuma as metas nutricionais e refeições. 
+            MUITO IMPORTANTE: Se o documento não listar o total de calorias e macronutrientes do dia inteiro, VOCÊ DEVE CALCULAR UMA ESTIMATIVA somando todos os alimentos sugeridos. NUNCA retorne 0 para os totais numéricos (targetCalories, etc). 
+            Retorne APENAS um objeto JSON válido neste formato: 
+            { "targetCalories": 2500, "targetProtein": 150, "targetCarbs": 300, "targetFat": 70, "meals": [ { "name": "Café da Manhã", "details": "ex: 2 ovos, 1 pão" } ] }`;
+
+            const aiRes = await doFetch("https://api.openai.com/v1/chat/completions", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${OPENAI_API_KEY}`
+                },
+                body: JSON.stringify({
+                    model: "gpt-4o",
+                    messages: [
+                        {
+                            role: "user",
+                            content: [
+                                { type: "text", text: prompt },
+                                { type: "image_url", image_url: { url: `data:image/jpeg;base64,${base64}` } }
+                            ]
+                        }
+                    ],
+                    response_format: { type: "json_object" }
+                })
+            });
+
+            const aiData = await aiRes.json();
+            if (aiData.choices && aiData.choices[0]) {
+                dietJson = JSON.parse(aiData.choices[0].message.content);
+            }
+        } catch (aiErr) {
+            console.error('[AI DIET EXTRACTION ERROR]:', aiErr);
+        }
+
+        await sql`UPDATE user_profiles SET diet_pdf_url = ${blobInfo.url}, diet_json = ${dietJson ? JSON.stringify(dietJson) : null} WHERE user_id = ${USER_ID(req)}`;
         
-        console.log(`[DIET] PDF enviado para ${USER_ID(req)}: ${blobInfo.url}`);
-        res.json({ url: blobInfo.url });
+        console.log(`[DIET] Arquivo e extração concluídos para ${USER_ID(req)}`);
+        res.json({ url: blobInfo.url, diet_json: dietJson });
     } catch (e) {
         console.error('[DIET ERROR]:', e);
         res.status(500).json({ error: e.message });
@@ -482,8 +525,56 @@ app.post('/api/upload_diet', authenticateToken, async (req, res) => {
 
 app.get('/api/profile', authenticateToken, async (req, res) => {
     try {
-        const profile = await sql`SELECT * FROM user_profiles WHERE user_id = ${USER_ID(req)}`;
+        const profile = await sql`
+            SELECT up.*, u.name 
+            FROM user_profiles up 
+            JOIN users u ON up.user_id = u.id 
+            WHERE up.user_id = ${USER_ID(req)}`;
         res.json(profile[0] || {});
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/profile/update', authenticateToken, async (req, res) => {
+    try {
+        const { name, phone, profilePictureBase64 } = req.body;
+        const userId = req.user.id; // Sempre o usuário logado para perfil próprio
+        
+        if (name) await sql`UPDATE users SET name = ${name} WHERE id = ${userId}`;
+        
+        let picUrl = null;
+        if (profilePictureBase64) {
+            const buffer = Buffer.from(profilePictureBase64, 'base64');
+            const blobInfo = await put(`profile-${userId}.jpg`, buffer, { access: 'private', token: process.env.BLOB_READ_WRITE_TOKEN });
+            picUrl = blobInfo.url;
+        }
+
+        await sql`UPDATE user_profiles SET 
+            phone = COALESCE(${phone}, phone), 
+            profile_picture_url = COALESCE(${picUrl}, profile_picture_url) 
+            WHERE user_id = ${userId}`;
+        
+        res.json({ success: true, profile_picture_url: picUrl });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/profile/change_password', authenticateToken, async (req, res) => {
+    try {
+        const { newPassword } = req.body;
+        const userId = req.user.id;
+        const hashedPassword = await bcrypt.hash(newPassword, 10);
+        await sql`UPDATE users SET auth_token = ${hashedPassword} WHERE id = ${userId}`;
+        res.json({ success: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/profile/reset', authenticateToken, async (req, res) => {
+    try {
+        const userId = req.user.id;
+        await sql`DELETE FROM logs WHERE user_id = ${userId}`;
+        await sql`DELETE FROM food_logs WHERE user_id = ${userId}`;
+        await sql`DELETE FROM progress_snapshots WHERE user_id = ${userId}`;
+        await sql`UPDATE user_profiles SET diet_json = NULL, diet_pdf_url = NULL WHERE user_id = ${userId}`;
+        res.json({ success: true });
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 

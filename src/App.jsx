@@ -6,7 +6,7 @@ import {
   UtensilsCrossed, Award, ImageOff, Camera, Loader2, Trash2,
   Images, FileText, PieChart, Send, X, ArrowLeft, Upload,
   Heart, Edit2, Edit3, AlertTriangle, RefreshCw, Plus, Target,
-  Calculator, Eye
+  Calculator, Eye, Award, User, Settings, Phone, Lock
 } from 'lucide-react';
 import LoginScreen from './Login';
 
@@ -95,7 +95,7 @@ const MediaViewer = ({ src, alt }) => {
 };
 
 const Toast = ({ message, type, onClose }) => {
-  useEffect(() => { const timer = setTimeout(onClose, 4000); return () => clearTimeout(timer); }, [onClose]);
+  useEffect(() => { const timer = setTimeout(onClose, 2500); return () => clearTimeout(timer); }, [onClose]);
   const colors = type === 'error' ? 'bg-rose-500/20 border-rose-500/50 text-rose-200' : type === 'info' ? 'bg-blue-500/20 border-blue-500/50 text-blue-200' : 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200';
   return <div className={`fixed top-safe left-1/2 -translate-x-1/2 z-[100] px-6 py-3.5 mt-4 rounded-2xl border backdrop-blur-xl animate-in slide-in-from-top-4 w-11/12 max-w-sm text-center shadow-2xl font-semibold tracking-wide ${colors}`}>{message}</div>;
 };
@@ -433,17 +433,19 @@ export default function App() {
     const file = e.target.files[0];
     if (!file || !user) return;
     setIsDietUploading(true);
+    showToast('Analisando Dieta com IA...', 'info');
     try {
       const reader = new FileReader();
       reader.readAsDataURL(file);
       reader.onload = async () => {
         const base64 = reader.result.split(',')[1];
-        await apiPost('/upload_diet', { pdfBase64: base64 });
-        showToast('Dieta atualizada!', 'success');
+        const payload = file.type.includes('pdf') ? { pdfBase64: base64 } : { imageBase64: base64 };
+        await apiPost('/upload_diet', payload);
+        showToast('Dieta importada e analisada!', 'success');
         fetchProfile();
       };
     } catch(err) { 
-      showToast('Erro no Upload do PDF', 'error'); 
+      showToast('Erro ao processar dieta', 'error'); 
       console.error(err);
     }
     setIsDietUploading(false);
@@ -717,33 +719,69 @@ export default function App() {
     );
   };
 
-  const renderDiet = () => (
+  const renderDiet = () => {
+    const dietPlan = userProfile.diet_json ? (typeof userProfile.diet_json === 'string' ? JSON.parse(userProfile.diet_json) : userProfile.diet_json) : null;
+
+    return (
     <div className="space-y-6 pb-20">
+      {dietPlan && (
+        <div className="bg-gradient-to-br from-rose-950/40 via-orange-950/20 to-slate-950 border border-rose-500/20 rounded-[2rem] p-7 shadow-2xl relative overflow-hidden group mb-6 animate-in fade-in slide-in-from-top-4 duration-700">
+          <div className="absolute top-0 right-0 w-32 h-32 bg-rose-500/10 rounded-full blur-3xl -mr-10 -mt-10"></div>
+          <Award className="absolute -right-4 -bottom-4 text-rose-500/5 group-hover:text-rose-500/10 transition-colors duration-1000 rotate-12" size={120} />
+          <h3 className="text-rose-400 font-bold mb-2 text-xs uppercase tracking-widest flex items-center gap-2 relative z-10"><Apple size={14}/> Dieta Ativa</h3>
+          <p className="text-white text-3xl font-black mb-6 relative z-10">{dietPlan.targetCalories || 2000} <span className="text-base font-semibold text-rose-200">kcal alvo</span></p>
+          
+          <div className="grid grid-cols-3 gap-3 mb-6 relative z-10">
+            <div className="bg-slate-950/50 p-3 rounded-2xl border border-white/5 text-center">
+              <p className="text-[10px] font-bold text-blue-400 uppercase tracking-widest mb-1">Proteína</p>
+              <p className="text-lg font-black text-white">{dietPlan.targetProtein}g</p>
+            </div>
+            <div className="bg-slate-950/50 p-3 rounded-2xl border border-white/5 text-center">
+              <p className="text-[10px] font-bold text-amber-400 uppercase tracking-widest mb-1">Carbs</p>
+              <p className="text-lg font-black text-white">{dietPlan.targetCarbs}g</p>
+            </div>
+            <div className="bg-slate-950/50 p-3 rounded-2xl border border-white/5 text-center">
+              <p className="text-[10px] font-bold text-purple-400 uppercase tracking-widest mb-1">Gordura</p>
+              <p className="text-lg font-black text-white">{dietPlan.targetFat}g</p>
+            </div>
+          </div>
+
+          <div className="space-y-3 relative z-10 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
+            {dietPlan.meals?.map((meal, idx) => (
+              <div key={idx} className="bg-slate-950/40 p-4 rounded-xl border border-white/5">
+                <h4 className="text-sm font-black text-rose-300">{meal.name}</h4>
+                <p className="text-xs text-slate-300 mt-1 leading-relaxed">{meal.details}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="glass-pane rounded-[2rem] p-6 shadow-2xl relative overflow-hidden">
         <div className="flex justify-between items-center mb-6">
           <h3 className="font-black text-white flex items-center gap-2 text-sm uppercase tracking-widest text-slate-400">
-            <FileText size={18} className="text-emerald-400"/> Minha Dieta (PDF)
+            <FileText size={18} className="text-emerald-400"/> Atualizar Dieta (PDF/Foto)
           </h3>
           {userProfile.diet_pdf_url && (
             <button 
               onClick={() => window.open(`${API_URL}/view_blob?url=${encodeURIComponent(userProfile.diet_pdf_url)}&token=${user.token}`, '_blank')}
               className="bg-emerald-500/20 text-emerald-400 px-4 py-2 rounded-xl text-xs font-black uppercase hover:bg-emerald-500/30 transition-all flex items-center gap-2"
             >
-              <Eye size={14}/> Abrir Dieta
+              <Eye size={14}/> Ver Arquivo
             </button>
           )}
         </div>
         
         <div className="bg-slate-950/50 border border-dashed border-white/10 rounded-2xl p-6 text-center">
-          <input type="file" accept="application/pdf" className="hidden" id="dietPdf" onChange={handleUploadDiet} />
-          <p className="text-slate-400 text-xs mb-4">Mantenha sua dieta atualizada em formato PDF para consulta rápida.</p>
+          <input type="file" accept="application/pdf,image/*" className="hidden" id="dietPdf" onChange={handleUploadDiet} />
+          <p className="text-slate-400 text-xs mb-4">Escolha um PDF ou Foto da sua dieta para que a IA extraia suas metas.</p>
           <button 
              onClick={() => document.getElementById('dietPdf')?.click()}
              disabled={isDietUploading}
              className="bg-white/5 border border-white/10 hover:bg-white/10 text-white px-6 py-3 rounded-xl font-bold transition-all inline-flex items-center gap-2"
           >
             {isDietUploading ? <Loader2 className="animate-spin" size={18}/> : <Upload size={18}/>} 
-            {userProfile.diet_pdf_url ? 'Substituir PDF' : 'Enviar Dieta PDF'}
+            {dietPlan ? 'Substituir Dieta' : 'Enviar Dieta'}
           </button>
         </div>
       </div>
@@ -796,7 +834,8 @@ export default function App() {
         </div>
       )}
     </div>
-  );
+    );
+  };
 
   // --- TELA DA JORNADA MÚLTIPLA ---
   const renderJourneyList = () => (
