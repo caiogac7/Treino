@@ -881,7 +881,7 @@ export default function App() {
                {photos.map((url, i) => {
                  // Se o link for do vercel blob (private), usamos o proxy
                  const displayUrl = url.includes('blob.vercel-storage.com') 
-                    ? `${API_URL}/view_blob?url=${encodeURIComponent(url)}` 
+                    ? `${API_URL}/view_blob?url=${encodeURIComponent(url)}&token=${user.token}` 
                     : url;
                  return <img key={i} src={displayUrl} className="w-full aspect-[3/4] object-cover snap-center flex-shrink-0" />;
                })}
