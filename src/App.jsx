@@ -506,36 +506,40 @@ export default function App() {
     const f = e.target.files[0]; if (!f) return; 
     if (f.size > 20 * 1024 * 1024) { showToast('Arquivo muito grande (max 20MB)', 'error'); return; }
     
-    setIsImportingDiet(true); showToast("Upload e análise iniciados...", "info");
+    setIsImportingDiet(true); 
+    console.log("[DIET CLIENT] Iniciando upload para arquivo:", f.name);
+    showToast("Upload e análise iniciados...", "info");
     try {
-      // 1. Upload do Arquivo Original para o Blob
       const reader = new FileReader();
       const b64WithHeader = await new Promise((resolve) => { 
         reader.onload = () => resolve(reader.result); 
         reader.readAsDataURL(f); 
       });
       const imageBase64 = b64WithHeader.split(',')[1];
+      console.log("[DIET CLIENT] Base64 gerado. Tamanho:", imageBase64.length);
       
-      // Salvamos o PDF/Foto no perfil do usuário
+      console.log("[DIET CLIENT] Enviando arquivo original para armazenamento...");
       const uploadRes = await apiPost('/profile/update_diet_file', { 
         imageBase64, 
         fileName: f.name 
       });
-      const { diet_pdf_url } = await uploadRes.json();
+      console.log("[DIET CLIENT] Resposta storage:", uploadRes.status);
       
-      // 2. Análise da IA
+      console.log("[DIET CLIENT] Iniciando análise por IA...");
       const res = await apiPost('/analyze_diet', { imageBase64 });
+      console.log("[DIET CLIENT] Resposta IA status:", res.status);
+      
       const md = await res.json();
-      console.log("[DIET AI RESULT]:", md);
+      console.log("[DIET CLIENT] Dados extraídos da IA:", md);
       if (md.error) throw new Error(md.error);
       
-      // 3. O backend já salvou no diet_plan automaticamente no passo anterior
-      
       showToast("Dieta extraída e salva com sucesso!"); 
-      fetchData(); fetchProfile();
+      console.log("[DIET CLIENT] Sucesso! Sincronizando dashboard...");
+      await fetchData(); 
+      await fetchProfile();
     } catch(err) { 
+      console.error("[DIET CLIENT ERROR]:", err);
       showToast(err.message || "Erro ao processar dieta.", "error"); 
-      console.error(err); 
     }
     setIsImportingDiet(false); if (dietInputRef.current) dietInputRef.current.value = "";
   };

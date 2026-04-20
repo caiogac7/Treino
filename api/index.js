@@ -398,8 +398,15 @@ app.post('/api/analyze_routine', authenticateToken, async (req, res) => {
 });
 
 app.post('/api/analyze_diet', authenticateToken, async (req, res) => {
+    const userId = USER_ID(req);
+    console.log(`[DIET SERVER] Iniciando análise para usuário: ${userId}`);
     try {
         const { imageBase64 } = req.body;
+        if (!imageBase64) {
+            console.warn(`[DIET SERVER] Falha: Imagem base64 não recebida.`);
+            return res.status(400).json({ error: "Imagem não recebida" });
+        }
+
         const systemPrompt = `Você é um nutricionista especialista. Analise o PLANO ALIMENTAR enviado. 
         Retorne ESTRITAMENTE em JSON VÁLIDO obedecendo esta estrutura:
         { 
@@ -413,10 +420,12 @@ app.post('/api/analyze_diet', authenticateToken, async (req, res) => {
           ] 
         }
         Extraia o máximo de detalhes possível de cada refeição.`;
-        const result = await callOpenAIVision(systemPrompt, imageBase64 ? [imageBase64] : [], "Extraia as informações do plano alimentar detalhadamente.");
         
+        console.log(`[DIET SERVER] Chamando OpenAI Vision...`);
+        const result = await callOpenAIVision(systemPrompt, [imageBase64], "Extraia as informações do plano alimentar detalhadamente.");
+        console.log(`[DIET SERVER] OpenAI respondeu com sucesso.`);
+
         if (result) {
-            const userId = USER_ID(req);
             const dietId = `diet_${userId}`;
             const target_calories = result.target_calories || result.targetCalories || 0;
             const target_protein = result.target_protein || result.targetProtein || 0;
@@ -424,6 +433,7 @@ app.post('/api/analyze_diet', authenticateToken, async (req, res) => {
             const target_fat = result.target_fat || result.targetFat || 0;
             const meals_json = JSON.stringify(result.meals || []);
 
+            console.log(`[DIET SERVER] Gravando no banco: ${target_calories}kcal para ${userId}`);
             await sql`
                 INSERT INTO diet_plan (id, user_id, target_calories, target_protein, target_carbs, target_fat, meals_json, updated_at)
                 VALUES (${dietId}, ${userId}, ${target_calories}, ${target_protein}, ${target_carbs}, ${target_fat}, ${meals_json}, ${Date.now()})
@@ -434,11 +444,14 @@ app.post('/api/analyze_diet', authenticateToken, async (req, res) => {
                     target_fat = EXCLUDED.target_fat,
                     meals_json = EXCLUDED.meals_json,
                     updated_at = EXCLUDED.updated_at`;
-            console.log(`[DIET SYNC] analyze_diet sincronizou diet_plan para ${userId}`);
+            console.log(`[DIET SERVER] Sincronização SQL completa.`);
         }
         
         res.json(result);
-    } catch (e) { console.error('Analyze Diet Error:', e); res.status(500).json({ error: e.message }); }
+    } catch (e) { 
+        console.error(`[DIET SERVER ERROR] Usuário ${userId}:`, e); 
+        res.status(500).json({ error: e.message }); 
+    }
 });
 
 // ==========================================
