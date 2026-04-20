@@ -3,7 +3,8 @@ process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'; // Bypass corporate SSL
 
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY || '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';
 const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-key-fitness-app-2026';
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY || ''; // Deve ser configurado no Vercel
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || ''; 
+if (!GEMINI_API_KEY) console.warn("WARNING: GEMINI_API_KEY não configurada!");
 
 const express = require('express');
 const cors = require('cors');
@@ -526,14 +527,24 @@ app.post('/api/upload_diet', authenticateToken, async (req, res) => {
             });
 
             const aiData = await aiRes.json();
-            console.log("[GEMINI DEBUG] Resposta recebida");
+            console.log("[GEMINI DEBUG] Status:", aiRes.status);
             
+            if (aiData.error) {
+                console.error("[GEMINI ERROR RESPONSE]:", aiData.error);
+                throw new Error(`Erro Gemini: ${aiData.error.message}`);
+            }
+
             if (aiData.candidates && aiData.candidates[0]) {
                 const text = aiData.candidates[0].content.parts[0].text;
+                console.log("[GEMINI DEBUG] Texto extraído:", text.substring(0, 100) + "...");
                 dietJson = JSON.parse(text);
+            } else {
+                console.error("[GEMINI ERROR]: Nenhuma resposta válida da IA");
+                throw new Error("IA não conseguiu extrair dados da dieta.");
             }
         } catch (aiErr) {
             console.error('[GEMINI DIET EXTRACTION ERROR]:', aiErr);
+            throw aiErr; // Repassar para o catch principal para retornar 500/400
         }
 
         if (dietJson) {

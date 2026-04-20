@@ -138,6 +138,7 @@ export default function App() {
   const [newProgressNotes, setNewProgressNotes] = useState('');
   const [newProgressWeight, setNewProgressWeight] = useState('');
   const [userProfile, setUserProfile] = useState({});
+  const [dietPreview, setDietPreview] = useState(null);
 
   // --- JORNADA (MÚLTIPLAS METAS) STATES ---
   const [journeys, setJourneys] = useState([]);
@@ -517,6 +518,7 @@ export default function App() {
       
       if (data.error) throw new Error(data.error);
       
+      setDietPreview(data.diet_json);
       showToast("Dieta extraída e salva com sucesso!"); 
       console.log("[DIET CLIENT] Sucesso! Sincronizando dashboard...");
       await fetchData(); 
@@ -799,7 +801,7 @@ export default function App() {
     // Usamos o estado global dietPlan preenchido pelo fetchData
 
     return (
-    <div className="space-y-6 pb-20">
+      <div className="space-y-6 pb-20">
       {dietPlan && (
         <div className="bg-gradient-to-br from-rose-950/40 via-orange-950/20 to-slate-950 border border-rose-500/20 rounded-[2rem] p-7 shadow-2xl relative overflow-hidden group mb-6 animate-in fade-in slide-in-from-top-4 duration-700">
           <div className="absolute top-0 right-0 w-32 h-32 bg-rose-500/10 rounded-full blur-3xl -mr-10 -mt-10"></div>
@@ -847,7 +849,6 @@ export default function App() {
             </button>
           )}
         </div>
-        
         <div className="bg-slate-950/50 border border-dashed border-white/10 rounded-2xl p-6 text-center">
           <input type="file" accept="application/pdf,image/*" className="hidden" id="dietPdf" onChange={handleDietUpload} />
           <p className="text-slate-400 text-xs mb-4">Escolha um PDF ou Foto da sua dieta para que a IA extraia suas metas.</p>
@@ -860,6 +861,38 @@ export default function App() {
             {dietPlan ? 'Substituir Dieta' : 'Enviar Dieta'}
           </button>
         </div>
+
+        {/* Preview do que a IA acabou de extrair */}
+        {dietPreview && (
+          <div className="mt-6 bg-emerald-500/5 border border-emerald-500/20 rounded-2xl p-5 animate-in zoom-in-95 duration-500">
+            <div className="flex justify-between items-center mb-4">
+              <h4 className="text-emerald-400 font-black text-xs uppercase tracking-widest flex items-center gap-2">
+                <CheckCircle2 size={14}/> Extraído com Sucesso
+              </h4>
+              <button onClick={() => setDietPreview(null)} className="text-slate-500 hover:text-white"><X size={16}/></button>
+            </div>
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-2">
+                <div className="bg-slate-950/40 p-3 rounded-xl border border-white/5">
+                  <p className="text-[10px] text-slate-500 uppercase font-bold">Calorias</p>
+                  <p className="text-sm font-black text-white">{dietPreview.target_calories || dietPreview.targetCalories} kcal</p>
+                </div>
+                <div className="bg-slate-950/40 p-3 rounded-xl border border-white/5">
+                  <p className="text-[10px] text-slate-500 uppercase font-bold">Proteína</p>
+                  <p className="text-sm font-black text-white">{dietPreview.target_protein || dietPreview.targetProtein}g</p>
+                </div>
+              </div>
+              <div className="max-h-[200px] overflow-y-auto space-y-2 pr-1 custom-scrollbar">
+                {dietPreview.meals?.map((m, i) => (
+                  <div key={i} className="text-xs border-l-2 border-emerald-500/30 pl-3 py-1">
+                    <p className="font-bold text-white mb-0.5">{m.name}</p>
+                    <p className="text-slate-400">{m.details}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+        )}
       </div>
 
       <div className="glass-pane rounded-[2rem] p-6 shadow-2xl relative">
