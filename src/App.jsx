@@ -514,7 +514,13 @@ export default function App() {
       });
       
       console.log("[DIET CLIENT] Resposta servidor status:", res.status);
-      const data = await res.json();
+      
+      let data;
+      try {
+        data = await res.json();
+      } catch (pErr) {
+        throw new Error(`Erro no servidor (${res.status}). Verifique as variáveis de ambiente no Vercel.`);
+      }
       
       if (data.error) throw new Error(data.error);
       

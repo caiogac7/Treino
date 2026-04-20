@@ -476,21 +476,35 @@ app.get('/api/view_blob', authenticateToken, async (req, res) => {
 });
 
 app.post('/api/upload_diet', authenticateToken, async (req, res) => {
+    console.log(`[DIET] Início do upload para o usuário: ${USER_ID(req)}`);
     try {
         const { fileBase64, imageBase64, pdfBase64, isPDF, fileName } = req.body;
         const base64 = fileBase64 || imageBase64 || pdfBase64;
         
-        if (!base64) return res.status(400).json({ error: "Arquivo não fornecido" });
+        if (!base64) return res.status(400).json({ error: "Arquivo não fornecido (Base64 vazio)" });
         
+        // Diagnóstico de Credenciais
+        if (!process.env.BLOB_READ_WRITE_TOKEN) {
+            console.error("[DIET ERROR]: BLOB_READ_WRITE_TOKEN não configurado!");
+            return res.status(500).json({ error: "Configuração do servidor incompleta: Token do Blob ausente." });
+        }
+        if (!GEMINI_API_KEY) {
+            console.error("[DIET ERROR]: GEMINI_API_KEY não configurado!");
+            return res.status(500).json({ error: "Configuração do servidor incompleta: Chave Gemini ausente." });
+        }
+
         const buffer = Buffer.from(base64, 'base64');
         const extension = isPDF ? 'pdf' : 'jpg';
         const filename = fileName || `diet-${USER_ID(req)}-${Date.now()}.${extension}`;
         
+        console.log(`[DIET] Enviando para Vercel Blob: ${filename}...`);
         const blobInfo = await put(filename, buffer, { access: 'private', token: process.env.BLOB_READ_WRITE_TOKEN });
+        console.log(`[DIET] Blob URL: ${blobInfo.url}`);
         
-        // --- EXTRAÇÃO VIA IA (GEMINI FLASH - Suporta PDF nativamente) ---
+        // --- EXTRAÇÃO VIA IA (GEMINI FLASH) ---
         let dietJson = null;
         try {
+            console.log("[DIET] Iniciando extração com Gemini Flash...");
             const fetchMod = (await import('node-fetch')).default;
             const doFetch = typeof fetch !== 'undefined' ? fetch : fetchMod;
             
@@ -526,25 +540,33 @@ app.post('/api/upload_diet', authenticateToken, async (req, res) => {
                 })
             });
 
-            const aiData = await aiRes.json();
+            const aiBody = await aiRes.text();
             console.log("[GEMINI DEBUG] Status:", aiRes.status);
+            
+            let aiData;
+            try {
+                aiData = JSON.parse(aiBody);
+            } catch (pErr) {
+                console.error("[GEMINI PARSE ERROR]: Resposta não é JSON:", aiBody.substring(0, 500));
+                throw new Error("Resposta da IA inválida (não-JSON). Verifique os logs.");
+            }
             
             if (aiData.error) {
                 console.error("[GEMINI ERROR RESPONSE]:", aiData.error);
-                throw new Error(`Erro Gemini: ${aiData.error.message}`);
+                throw new Error(`Erro Gemini (${aiRes.status}): ${aiData.error.message}`);
             }
 
             if (aiData.candidates && aiData.candidates[0]) {
                 const text = aiData.candidates[0].content.parts[0].text;
-                console.log("[GEMINI DEBUG] Texto extraído:", text.substring(0, 100) + "...");
+                console.log("[GEMINI DEBUG] Texto extraído (preview):", text.substring(0, 100) + "...");
                 dietJson = JSON.parse(text);
             } else {
-                console.error("[GEMINI ERROR]: Nenhuma resposta válida da IA");
-                throw new Error("IA não conseguiu extrair dados da dieta.");
+                console.error("[GEMINI ERROR]: Nenhuma resposta válida da IA. Body:", aiBody);
+                throw new Error("IA não conseguiu identificar conteúdo de dieta no arquivo.");
             }
         } catch (aiErr) {
             console.error('[GEMINI DIET EXTRACTION ERROR]:', aiErr);
-            throw aiErr; // Repassar para o catch principal para retornar 500/400
+            throw aiErr; 
         }
 
         if (dietJson) {
@@ -556,27 +578,35 @@ app.post('/api/upload_diet', authenticateToken, async (req, res) => {
             const target_fat = Number(dietJson.target_fat || dietJson.targetFat || 0);
             const meals_json = JSON.stringify(dietJson.meals || []);
 
-            console.log(`[DIET SERVER] Gravando diet_plan: ${target_calories}kcal`);
-            await sql`
-                INSERT INTO diet_plan (id, user_id, target_calories, target_protein, target_carbs, target_fat, meals_json, updated_at)
-                VALUES (${dietId}, ${userId}, ${target_calories}, ${target_protein}, ${target_carbs}, ${target_fat}, ${meals_json}, ${Date.now()})
-                ON CONFLICT (user_id) DO UPDATE SET 
-                    target_calories = EXCLUDED.target_calories,
-                    target_protein = EXCLUDED.target_protein,
-                    target_carbs = EXCLUDED.target_carbs,
-                    target_fat = EXCLUDED.target_fat,
-                    meals_json = EXCLUDED.meals_json,
-                    updated_at = EXCLUDED.updated_at`;
-            
-            // Garantir que daily_stats também tenha a meta ou sincronize se necessário
+            console.log(`[DIET] Salvando no Banco de Dados: ${target_calories}kcal`);
+            try {
+                await sql`
+                    INSERT INTO diet_plan (id, user_id, target_calories, target_protein, target_carbs, target_fat, meals_json, updated_at)
+                    VALUES (${dietId}, ${userId}, ${target_calories}, ${target_protein}, ${target_carbs}, ${target_fat}, ${meals_json}, ${Date.now()})
+                    ON CONFLICT (user_id) DO UPDATE SET 
+                        target_calories = EXCLUDED.target_calories,
+                        target_protein = EXCLUDED.target_protein,
+                        target_carbs = EXCLUDED.target_carbs,
+                        target_fat = EXCLUDED.target_fat,
+                        meals_json = EXCLUDED.meals_json,
+                        updated_at = EXCLUDED.updated_at`;
+            } catch (dbErr) {
+                console.error("[DIET DB ERROR]:", dbErr);
+                throw new Error("Erro ao salvar metas no banco: " + dbErr.message);
+            }
         }
 
-        await sql`UPDATE user_profiles SET diet_pdf_url = ${blobInfo.url}, diet_json = ${dietJson ? JSON.stringify(dietJson) : null} WHERE user_id = ${USER_ID(req)}`;
+        try {
+            await sql`UPDATE user_profiles SET diet_pdf_url = ${blobInfo.url}, diet_json = ${dietJson ? JSON.stringify(dietJson) : null} WHERE user_id = ${USER_ID(req)}`;
+        } catch (upErr) {
+            console.error("[DIET PROFILE UPDATE ERROR]:", upErr);
+            // Non-critical if diet_plan was saved, but let's notify
+        }
         
-        console.log(`[DIET] Arquivo e extração concluídos para ${USER_ID(req)}`);
+        console.log(`[DIET] Processo finalizado com sucesso para ${USER_ID(req)}`);
         res.json({ url: blobInfo.url, diet_json: dietJson });
     } catch (e) {
-        console.error('[DIET ERROR]:', e);
+        console.error('[DIET FINAL ERROR]:', e);
         res.status(500).json({ error: e.message });
     }
 });
