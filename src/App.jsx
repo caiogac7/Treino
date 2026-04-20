@@ -123,6 +123,7 @@ export default function App() {
   const fileInputRef = useRef(null);
   const dietInputRef = useRef(null);
   const mealImageRef = useRef(null);
+  const progressInputRef = useRef(null);
 
   // Firestore Data (Treino e Dieta)
   const [stats, setStats] = useState({ streak: 0, lastWorkoutDate: '', water: 0, waterDate: '' });
@@ -1045,13 +1046,15 @@ export default function App() {
             </div>
             <div className="flex-1">
                <label className="text-[10px] text-slate-400 block uppercase font-black tracking-widest mb-2">Fotos (HD)</label>
-               <input type="file" accept="image/*" multiple className="hidden" id="progFoto" onChange={(e)=>{
-                 if(e.target.files.length > 0) {
-                   setProgressUploadFiles(prev => [...prev, ...Array.from(e.target.files)]);
-                   e.target.value = null; // permite selecionar o mesmo arquivo se quiser
+               <input type="file" accept="image/*" multiple className="hidden" ref={progressInputRef} onChange={(e)=>{
+                 const files = Array.from(e.target.files || []);
+                 if(files.length > 0) {
+                   setProgressUploadFiles(prev => [...prev, ...files]);
+                   showToast(`${files.length} foto(s) detectada(s)!`, "info");
+                   e.target.value = null;
                  }
                }} />
-               <button type="button" onClick={()=>document.getElementById('progFoto')?.click()} className="w-full bg-white/5 border border-white/10 hover:bg-white/10 rounded-xl py-3 px-4 text-slate-300 font-bold flex justify-center items-center gap-2">
+               <button type="button" onClick={() => progressInputRef.current?.click()} className={`w-full border rounded-xl py-3 px-4 font-bold flex justify-center items-center gap-2 transition-all ${progressUploadFiles.length > 0 ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'}`}>
                  <Camera size={20}/> {progressUploadFiles.length > 0 ? `${progressUploadFiles.length} foto(s) selecionada(s)` : 'Adicionar Foto'}
                </button>
             </div>
@@ -1095,7 +1098,6 @@ export default function App() {
           <div key={snap.id} className="relative group glass-pane rounded-[2rem] overflow-hidden shadow-2xl border border-white/5 mx-auto max-w-sm">
              <div className="flex overflow-x-auto snap-x snap-mandatory scrollbar-hide">
                {photos.map((url, i) => {
-                 // Se o link for do vercel blob (private), usamos o proxy
                  const displayUrl = url.includes('blob.vercel-storage.com') 
                     ? `${API_URL}/view_blob?url=${encodeURIComponent(url)}&token=${user.token}` 
                     : url;
