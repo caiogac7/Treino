@@ -567,23 +567,35 @@ app.get('/api/profile', authenticateToken, async (req, res) => {
 
 app.post('/api/profile', authenticateToken, async (req, res) => {
     try {
-        const { name, phone, profile_picture_url } = req.body;
+        const { name, phone, profilePictureBase64 } = req.body;
         const userId = req.user.id;
         
-        // Atualiza Users
+        // 1. Atualizar dados básicos
         await sql`UPDATE users SET 
             name = COALESCE(${name}, name),
             phone = COALESCE(${phone}, phone)
             WHERE id = ${userId}`;
             
-        // Atualiza Profile
-        const picUrl = profile_picture_url || null;
-        await sql`UPDATE user_profiles SET 
-            profile_picture_url = COALESCE(${picUrl}, profile_picture_url) 
-            WHERE user_id = ${userId}`;
+        // 2. Tratar Foto de Perfil se houver Base64
+        let finalPicUrl = null;
+        if (profilePictureBase64) {
+            const buffer = Buffer.from(profilePictureBase64, 'base64');
+            const blobInfo = await put(`profile-${userId}.jpg`, buffer, { 
+                access: 'private', 
+                token: process.env.BLOB_READ_WRITE_TOKEN 
+            });
+            finalPicUrl = blobInfo.url;
+            
+            await sql`UPDATE user_profiles SET 
+                profile_picture_url = ${finalPicUrl} 
+                WHERE user_id = ${userId}`;
+        }
         
-        res.json({ success: true, profile_picture_url: picUrl });
-    } catch (e) { res.status(500).json({ error: e.message }); }
+        res.json({ success: true, profile_picture_url: finalPicUrl });
+    } catch (e) { 
+        console.error("ERRO PROFILE POST:", e);
+        res.status(500).json({ error: e.message }); 
+    }
 });
 
 app.post('/api/profile/change_password', authenticateToken, async (req, res) => {
