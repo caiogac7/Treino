@@ -132,7 +132,7 @@ export default function App() {
   const [patients, setPatients] = useState([]);
   const [patientMode, setPatientMode] = useState(null);
   const [progressSnapshots, setProgressSnapshots] = useState([]);
-  const [progressUploadFile, setProgressUploadFile] = useState(null);
+  const [progressUploadFiles, setProgressUploadFiles] = useState([]);
   const [newProgressNotes, setNewProgressNotes] = useState('');
   const [newProgressWeight, setNewProgressWeight] = useState('');
 
@@ -387,15 +387,33 @@ export default function App() {
   const [isPhotoUploading, setIsPhotoUploading] = useState(false);
   const handleAddProgress = async (e) => {
     e.preventDefault();
-    if (!progressUploadFile || !user) return;
+    if (progressUploadFiles.length === 0 || !user) return;
     setIsPhotoUploading(true);
     try {
-      const b64 = await compressImage(progressUploadFile);
-      await apiPost('/progress_snapshots', { id: `prog_${Date.now()}`, weight: Number(newProgressWeight)||0, date: getToday(), notes: newProgressNotes, imageBase64: b64, created_at: Date.now() });
-      setProgressUploadFile(null); setNewProgressWeight(''); setNewProgressNotes('');
+      const imagesBase64 = [];
+      for (const file of progressUploadFiles) {
+        const b64 = await compressImage(file);
+        imagesBase64.push(b64);
+      }
+      
+      await apiPost('/progress_snapshots', { 
+        id: `prog_${Date.now()}`, 
+        weight: Number(newProgressWeight)||0, 
+        date: getToday(), 
+        notes: newProgressNotes, 
+        imagesBase64: imagesBase64, 
+        created_at: Date.now() 
+      });
+      
+      setProgressUploadFiles([]); 
+      setNewProgressWeight(''); 
+      setNewProgressNotes('');
       showToast('Evolução registrada!', 'success');
       fetchData();
-    } catch(err) { showToast('Erro no Upload', 'error'); }
+    } catch(err) { 
+      showToast('Erro no Upload', 'error'); 
+      console.error(err);
+    }
     setIsPhotoUploading(false);
   };
   const deleteProgress = async (id) => { await apiDelete(`/progress_snapshots/${id}`); fetchData(); };
@@ -841,31 +859,43 @@ export default function App() {
               <input type="number" step="0.1" value={newProgressWeight} onChange={(e)=>setNewProgressWeight(e.target.value)} className="w-full bg-slate-950/80 border border-white/10 rounded-xl py-3 px-4 text-white text-lg font-black outline-none" placeholder="Ex: 80.5" />
             </div>
             <div className="flex-1">
-               <label className="text-[10px] text-slate-400 block uppercase font-black tracking-widest mb-2">Foto (HD)</label>
-               <input type="file" accept="image/*" className="hidden" id="progFoto" onChange={(e)=>{if(e.target.files[0]) setProgressUploadFile(e.target.files[0])}} />
+               <label className="text-[10px] text-slate-400 block uppercase font-black tracking-widest mb-2">Fotos (HD)</label>
+               <input type="file" accept="image/*" multiple className="hidden" id="progFoto" onChange={(e)=>{if(e.target.files.length > 0) setProgressUploadFiles(Array.from(e.target.files))}} />
                <button type="button" onClick={()=>document.getElementById('progFoto')?.click()} className="w-full bg-white/5 border border-white/10 hover:bg-white/10 rounded-xl py-3 px-4 text-slate-300 font-bold flex justify-center items-center gap-2">
-                 {progressUploadFile ? <CheckCircle2 className="text-emerald-400" size={20}/> : <Camera size={20}/>} {progressUploadFile ? 'Ok' : 'Câmera'}
+                 {progressUploadFiles.length > 0 ? <CheckCircle2 className="text-emerald-400" size={20}/> : <Camera size={20}/>} {progressUploadFiles.length > 0 ? `${progressUploadFiles.length} Fotos` : 'Câmera'}
                </button>
             </div>
           </div>
           <textarea value={newProgressNotes} onChange={(e)=>setNewProgressNotes(e.target.value)} placeholder="Anotações do shape, % gordura etc..." className="w-full bg-slate-950/80 border border-white/10 rounded-xl py-3 px-4 text-white resize-none min-h-[80px]" />
-          <button type="submit" disabled={isPhotoUploading || !progressUploadFile} className="w-full py-4 bg-emerald-500 hover:bg-emerald-400 text-emerald-950 font-black rounded-xl active:scale-95 transition-all disabled:opacity-30">
+          <button type="submit" disabled={isPhotoUploading || progressUploadFiles.length === 0} className="w-full py-4 bg-emerald-500 hover:bg-emerald-400 text-emerald-950 font-black rounded-xl active:scale-95 transition-all disabled:opacity-30">
             {isPhotoUploading ? <Loader2 className="animate-spin mx-auto"/> : 'Salvar Evolução'}
           </button>
         </form>
       </div>
       
-      {progressSnapshots.map(snap => (
-        <div key={snap.id} className="relative group glass-pane rounded-[2rem] overflow-hidden shadow-2xl border border-white/5 mx-auto max-w-sm">
-           <img src={snap.photo_url} className="w-full aspect-[3/4] object-cover" />
-           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent p-6 pt-20">
-              <h4 className="text-white font-black text-2xl">{snap.weight} kg</h4>
-              <p className="text-emerald-400 text-sm font-bold uppercase tracking-widest mb-2">{new Date(snap.date).toLocaleDateString()}</p>
-              {snap.notes && <p className="text-slate-300 text-sm italic">{snap.notes}</p>}
-           </div>
-           <button onClick={()=>deleteProgress(snap.id)} className="absolute top-4 right-4 bg-black/50 p-3 rounded-full text-white/50 hover:text-red-400 backdrop-blur-md opacity-0 group-hover:opacity-100"><Trash2 size={20}/></button>
-        </div>
-      ))}
+      {progressSnapshots.map(snap => {
+        const photos = snap.photos_json ? (typeof snap.photos_json === 'string' ? JSON.parse(snap.photos_json) : snap.photos_json) : [snap.photo_url];
+        return (
+          <div key={snap.id} className="relative group glass-pane rounded-[2rem] overflow-hidden shadow-2xl border border-white/5 mx-auto max-w-sm">
+             <div className="flex overflow-x-auto snap-x snap-mandatory scrollbar-hide">
+               {photos.map((url, i) => {
+                 // Se o link for do vercel blob (private), usamos o proxy
+                 const displayUrl = url.includes('blob.vercel-storage.com') 
+                    ? `${API_URL}/view_blob?url=${encodeURIComponent(url)}` 
+                    : url;
+                 return <img key={i} src={displayUrl} className="w-full aspect-[3/4] object-cover snap-center flex-shrink-0" />;
+               })}
+             </div>
+             <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent p-6 pt-20 pointer-events-none">
+                <h4 className="text-white font-black text-2xl">{snap.weight} kg</h4>
+                <p className="text-emerald-400 text-sm font-bold uppercase tracking-widest mb-2">{new Date(snap.date).toLocaleDateString()}</p>
+                {snap.notes && <p className="text-slate-300 text-sm italic">{snap.notes}</p>}
+                {photos.length > 1 && <p className="text-[10px] text-white/50 mt-2 font-bold uppercase tracking-tighter">Arraste para o lado para ver mais fotos ({photos.length})</p>}
+             </div>
+             <button onClick={()=>deleteProgress(snap.id)} className="absolute top-4 right-4 bg-black/50 p-3 rounded-full text-white/50 hover:text-red-400 backdrop-blur-md opacity-0 group-hover:opacity-100 z-10"><Trash2 size={20}/></button>
+          </div>
+        );
+      })}
     </div>
   );
 

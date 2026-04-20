@@ -22,8 +22,12 @@ const PORT = process.env.PORT || 3001;
 (async () => {
     try {
         await sql`CREATE TABLE IF NOT EXISTS user_profiles (user_id text REFERENCES users(id) ON DELETE CASCADE, role text, nutritionist_id text REFERENCES users(id), PRIMARY KEY(user_id))`;
-        await sql`CREATE TABLE IF NOT EXISTS progress_snapshots (id text PRIMARY KEY, user_id text REFERENCES users(id) ON DELETE CASCADE, photo_url text, weight real, date text, notes text, created_at bigint)`;
-        console.log("DATABASE: Check de tabelas concluído.");
+        await sql`CREATE TABLE IF NOT EXISTS progress_snapshots (id text PRIMARY KEY, user_id text REFERENCES users(id) ON DELETE CASCADE, photo_url text, weight real, date text, notes text, created_at bigint, photos_json text)`;
+        
+        // MIGRATION: Se photos_json estiver nulo mas photo_url existir, popula o json.
+        await sql`UPDATE progress_snapshots SET photos_json = json_build_array(photo_url)::text WHERE photos_json IS NULL AND photo_url IS NOT NULL AND photo_url != ''`;
+        
+        console.log("DATABASE: Check de tabelas e migração concluídos.");
     } catch(e) { console.error("DDL ERROR:", e); }
 })();
 
@@ -391,23 +395,30 @@ app.get('/api/progress_snapshots', authenticateToken, async (req, res) => {
 
 app.post('/api/progress_snapshots', authenticateToken, async (req, res) => {
     try {
-        const { id, weight, date, notes, imageBase64, created_at } = req.body;
-        console.log(`[UPLOAD] Início do upload para o usuário: ${USER_ID(req)}, id: ${id}`);
+        const { id, weight, date, notes, imageBase64, imagesBase64, created_at } = req.body;
+        console.log(`[UPLOAD] Multi-upload para o usuário: ${USER_ID(req)}, id: ${id}`);
         
-        let photo_url = '';
-        if (imageBase64) {
-            const buffer = Buffer.from(imageBase64, 'base64');
-            const blobInfo = await put(`progress-${id}.jpg`, buffer, { access: 'private', token: process.env.BLOB_READ_WRITE_TOKEN });
-            photo_url = blobInfo.url;
-            console.log(`[UPLOAD] Foto enviada para Vercel Blob (private): ${photo_url}`);
+        // Suporta tanto o antigo (single) quanto o novo (multiple)
+        const imagesToProcess = imagesBase64 || (imageBase64 ? [imageBase64] : []);
+        const photoUrls = [];
+
+        for (let i = 0; i < imagesToProcess.length; i++) {
+            const buffer = Buffer.from(imagesToProcess[i], 'base64');
+            // Usamos 'private' pois o store do usuário é privado por padrão e não pode ser mudado
+            const blobInfo = await put(`progress-${id}-${i}.jpg`, buffer, { access: 'private', token: process.env.BLOB_READ_WRITE_TOKEN });
+            photoUrls.push(blobInfo.url);
+            console.log(`[UPLOAD] Foto ${i} enviada (private): ${blobInfo.url}`);
         }
         
+        const photo_url = photoUrls[0] || ''; // Fallback para compatibilidade
+        const photos_json = JSON.stringify(photoUrls);
+
         const result = await sql`
-            INSERT INTO progress_snapshots (id, user_id, photo_url, weight, date, notes, created_at) 
-            VALUES (${id}, ${USER_ID(req)}, ${photo_url}, ${weight}, ${date}, ${notes}, ${created_at}) 
+            INSERT INTO progress_snapshots (id, user_id, photo_url, weight, date, notes, created_at, photos_json) 
+            VALUES (${id}, ${USER_ID(req)}, ${photo_url}, ${weight}, ${date}, ${notes}, ${created_at}, ${photos_json}) 
             RETURNING *`;
         
-        console.log(`[UPLOAD] Registro inserido no banco de dados com sucesso.`);
+        console.log(`[UPLOAD] Registro inserido com ${photoUrls.length} fotos.`);
         res.json(result[0]);
     } catch (e) { 
         console.error('[UPLOAD ERROR]:', e);
@@ -420,6 +431,30 @@ app.delete('/api/progress_snapshots/:id', authenticateToken, async (req, res) =>
         await sql`DELETE FROM progress_snapshots WHERE id = ${req.params.id} AND user_id = ${USER_ID(req)}`;
         res.json({ success: true });
     } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/api/view_blob', authenticateToken, async (req, res) => {
+    try {
+        const { url } = req.query;
+        if (!url) return res.status(400).send("URL missing");
+        
+        // Faz o fetch do blob privado usando o token do servidor
+        const fetchMod = (await import('node-fetch')).default;
+        const doFetch = typeof fetch !== 'undefined' ? fetch : fetchMod;
+
+        const blobRes = await doFetch(url, { 
+            headers: { Authorization: `Bearer ${process.env.BLOB_READ_WRITE_TOKEN}` } 
+        });
+        
+        if (!blobRes.ok) throw new Error(`Falha ao buscar blob: ${blobRes.status}`);
+        
+        res.setHeader('Content-Type', blobRes.headers.get('content-type') || 'image/jpeg');
+        const buffer = await blobRes.arrayBuffer();
+        res.send(Buffer.from(buffer));
+    } catch (e) { 
+        console.error('[PROXY ERROR]:', e);
+        res.status(500).send(e.message); 
+    }
 });
 
 module.exports = app;
