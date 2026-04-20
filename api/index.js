@@ -392,20 +392,27 @@ app.get('/api/progress_snapshots', authenticateToken, async (req, res) => {
 app.post('/api/progress_snapshots', authenticateToken, async (req, res) => {
     try {
         const { id, weight, date, notes, imageBase64, created_at } = req.body;
+        console.log(`[UPLOAD] Início do upload para o usuário: ${USER_ID(req)}, id: ${id}`);
         
         let photo_url = '';
         if (imageBase64) {
             const buffer = Buffer.from(imageBase64, 'base64');
             const blobInfo = await put(`progress-${id}.jpg`, buffer, { access: 'public', token: process.env.BLOB_READ_WRITE_TOKEN });
             photo_url = blobInfo.url;
+            console.log(`[UPLOAD] Foto enviada para Vercel Blob: ${photo_url}`);
         }
         
         const result = await sql`
             INSERT INTO progress_snapshots (id, user_id, photo_url, weight, date, notes, created_at) 
             VALUES (${id}, ${USER_ID(req)}, ${photo_url}, ${weight}, ${date}, ${notes}, ${created_at}) 
             RETURNING *`;
+        
+        console.log(`[UPLOAD] Registro inserido no banco de dados com sucesso.`);
         res.json(result[0]);
-    } catch (e) { res.status(500).json({ error: e.message }); }
+    } catch (e) { 
+        console.error('[UPLOAD ERROR]:', e);
+        res.status(500).json({ error: "Erro interno no upload: " + e.message }); 
+    }
 });
 
 app.delete('/api/progress_snapshots/:id', authenticateToken, async (req, res) => {
