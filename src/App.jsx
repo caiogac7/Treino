@@ -142,6 +142,12 @@ export default function App() {
   const [routineInputFiles, setRoutineInputFiles] = useState([]);
   const [editingFoodLog, setEditingFoodLog] = useState(null);
   const [showEditFoodModal, setShowEditFoodModal] = useState(false);
+  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
+  const [feedbackType, setFeedbackType] = useState('Melhoria');
+  const [feedbackMessage, setFeedbackMessage] = useState('');
+  const [isSendingFeedback, setIsSendingFeedback] = useState(false);
+  const [adminFeedbacks, setAdminFeedbacks] = useState([]);
+  const [isLoadingAdminFeedbacks, setIsLoadingAdminFeedbacks] = useState(false);
   const [progressSnapshots, setProgressSnapshots] = useState([]);
   const [progressUploadFiles, setProgressUploadFiles] = useState([]);
   const [newProgressNotes, setNewProgressNotes] = useState('');
@@ -1498,19 +1504,170 @@ export default function App() {
     );
   };
 
-  const renderFeedbackButton = () => {
-    const subject = encodeURIComponent("[FEEDBACK] Treino & Dieta - Erro ou Melhoria");
-    const body = encodeURIComponent("Olá Caio!\n\nEstou enviando um feedback sobre o app.\n\nTipo: [Erro / Melhoria]\nDescrição do feedback:\n\n---\nEnviado do App.");
-    const mailto = `mailto:Caiogarcia2020@gmail.com?subject=${subject}&body=${body}`;
+  const fetchAdminFeedbacks = async () => {
+    setIsLoadingAdminFeedbacks(true);
+    try {
+      const res = await fetch(`${API_URL}/admin/feedbacks`, {
+        headers: { 'Authorization': `Bearer ${user.token}` }
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setAdminFeedbacks(data);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setIsLoadingAdminFeedbacks(false);
+    }
+  };
 
+  const handleUpdateFeedbackStatus = async (id, status) => {
+    try {
+      const res = await fetch(`${API_URL}/admin/feedbacks/${id}`, {
+        method: 'PUT',
+        headers: { 
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${user.token}`
+        },
+        body: JSON.stringify({ status })
+      });
+      if (res.ok) {
+        setAdminFeedbacks(prev => prev.map(f => f.id === id ? { ...f, status } : f));
+        setToast({ show: true, message: "Status atualizado", type: 'success' });
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleSendFeedback = async () => {
+    if (!feedbackMessage.trim()) return;
+    setIsSendingFeedback(true);
+    try {
+      const feedback = {
+        id: crypto.randomUUID(),
+        type: feedbackType,
+        message: feedbackMessage,
+        created_at: Date.now()
+      };
+      const res = await fetch(`${API_URL}/feedbacks`, {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${user.token}`
+        },
+        body: JSON.stringify(feedback)
+      });
+      if (res.ok) {
+        setToast({ show: true, message: "Feedback enviado com sucesso!", type: 'success' });
+        setShowFeedbackModal(false);
+        setFeedbackMessage('');
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setIsSendingFeedback(false);
+    }
+  };
+
+  const renderFeedbackModal = () => {
+    if (!showFeedbackModal) return null;
     return (
-      <a 
-        href={mailto}
+      <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
+        <div className="glass-pane rounded-3xl border border-white/10 w-full max-w-sm p-7 shadow-2xl relative overflow-hidden">
+          <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-500/10 rounded-full blur-3xl"></div>
+          <h3 className="text-2xl font-black text-white mb-2">Feedback</h3>
+          <p className="text-slate-400 text-sm mb-6 font-medium">Relate um erro ou sugira uma melhoria.</p>
+          
+          <div className="flex gap-2 mb-4 p-1 bg-white/5 rounded-xl border border-white/5">
+            <button 
+              onClick={() => setFeedbackType('Melhoria')}
+              className={`flex-1 py-2 text-xs font-black uppercase tracking-widest rounded-lg transition-all ${feedbackType === 'Melhoria' ? 'bg-indigo-600 text-white' : 'text-slate-500'}`}
+            >
+              Melhoria
+            </button>
+            <button 
+              onClick={() => setFeedbackType('Erro')}
+              className={`flex-1 py-2 text-xs font-black uppercase tracking-widest rounded-lg transition-all ${feedbackType === 'Erro' ? 'bg-rose-600 text-white' : 'text-slate-500'}`}
+            >
+              Erro
+            </button>
+          </div>
+
+          <textarea 
+            value={feedbackMessage}
+            onChange={(e) => setFeedbackMessage(e.target.value)}
+            placeholder="Descreva aqui..."
+            className="w-full bg-slate-950/80 p-4 rounded-xl border border-white/10 text-white font-medium focus:border-indigo-500 outline-none h-32 resize-none mb-6 shadow-inner"
+          />
+
+          <div className="grid grid-cols-2 gap-3">
+            <button onClick={() => setShowFeedbackModal(false)} className="py-4 rounded-xl font-bold bg-white/5 text-slate-300">Voltar</button>
+            <button 
+              onClick={handleSendFeedback} 
+              disabled={isSendingFeedback || !feedbackMessage.trim()}
+              className="py-4 rounded-xl font-black bg-indigo-600 text-white shadow-[0_0_20px_rgba(79,70,229,0.3)] disabled:opacity-30"
+            >
+              {isSendingFeedback ? <Loader2 className="animate-spin mx-auto" size={20}/> : 'Enviar'}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderFeedbackAdmin = () => {
+    return (
+      <div className="space-y-6 pb-24 h-full overflow-y-auto">
+        <div className="flex justify-between items-center px-4 pt-6">
+          <h2 className="text-3xl font-black text-white flex items-center gap-3">
+            <MessageSquare className="text-indigo-400" size={32} /> Admin
+          </h2>
+          <button onClick={fetchAdminFeedbacks} className="p-3 bg-white/5 rounded-2xl text-slate-400 hover:text-white transition-all shadow-lg border border-white/10">
+            <RefreshCw size={20} className={isLoadingAdminFeedbacks ? 'animate-spin' : ''} />
+          </button>
+        </div>
+
+        <div className="px-4 space-y-4">
+          {adminFeedbacks.length === 0 && !isLoadingAdminFeedbacks && (
+            <div className="text-center py-20 text-slate-500 font-medium">Nenhum feedback recebido ainda.</div>
+          )}
+          {adminFeedbacks.map(f => (
+            <div key={f.id} className="bg-white/5 border border-white/10 rounded-[2rem] p-6 shadow-xl relative overflow-hidden">
+               <div className="flex justify-between items-start mb-4">
+                 <div className="flex-1">
+                    <span className={`text-[10px] font-black uppercase tracking-tighter px-2.5 py-1 rounded-full ${f.type === 'Erro' ? 'bg-rose-500/20 text-rose-400 border border-rose-500/20' : 'bg-indigo-500/20 text-indigo-400 border border-indigo-500/20'}`}>
+                      {f.type}
+                    </span>
+                    <h4 className="text-white font-bold mt-2 text-lg truncate w-full">{f.user_name}</h4>
+                    <span className="text-slate-500 text-[10px] font-medium">{new Date(Number(f.created_at)).toLocaleString()}</span>
+                 </div>
+                 <select 
+                   value={f.status} 
+                   onChange={(e) => handleUpdateFeedbackStatus(f.id, e.target.value)}
+                   className="bg-slate-900 border border-white/10 rounded-xl px-2 py-1.5 text-[10px] font-black text-slate-300 outline-none ml-2"
+                 >
+                    <option value="pending">Pendente</option>
+                    <option value="solved">Resolvido</option>
+                    <option value="archived">Arquivado</option>
+                 </select>
+               </div>
+               <p className="text-slate-300 text-sm leading-relaxed whitespace-pre-wrap pt-2 border-t border-white/5">{f.message}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  const renderFeedbackButton = () => {
+    return (
+      <button 
+        onClick={() => setShowFeedbackModal(true)}
         className="fixed bottom-24 right-5 z-[50] bg-indigo-600/80 backdrop-blur-md text-white p-3.5 rounded-2xl shadow-2xl border border-white/20 hover:scale-110 active:scale-95 transition-all animate-in slide-in-from-right-10 duration-700"
         title="Enviar Feedback"
       >
         <MessageSquare size={24} />
-      </a>
+      </button>
     );
   };
 
@@ -1521,6 +1678,7 @@ export default function App() {
     <div className="h-[100dvh] w-full bg-slate-950 text-slate-100 font-sans selection:bg-emerald-500/30 flex flex-col overflow-hidden">
       {toast.show && <Toast message={toast.message} type={toast.type} onClose={() => setToast({...toast, show: false})} />}
       {renderEditFoodModal()}
+      {renderFeedbackModal()}
       {renderFeedbackButton()}
       
       {renderHeader()}
@@ -1538,10 +1696,11 @@ export default function App() {
           {currentView === 'journey_list' && renderJourneyList()}
           {currentView === 'journey_detail' && renderJourneyDetail()}
           {currentView === 'profile' && renderProfile()}
+          {currentView === 'feedback_admin' && renderFeedbackAdmin()}
         </div>
       </div>
 
-      {user?.role !== 'nutritionist' && ['dashboard', 'routines', 'diet', 'journey_list', 'progress_tab'].includes(currentView) && (
+      {user?.role !== 'nutritionist' && ['dashboard', 'routines', 'diet', 'journey_list', 'progress_tab', 'feedback_admin'].includes(currentView) && (
         <div className="absolute bottom-0 left-0 right-0 bg-slate-950/80 backdrop-blur-2xl border-t border-white/5 pb-safe pt-2 px-2 shadow-[0_-10px_40px_rgba(0,0,0,0.3)] z-50">
           <div className="max-w-md mx-auto flex justify-between gap-1 overflow-x-auto custom-scrollbar">
               <button onClick={() => setCurrentView('dashboard')} className={`flex-1 flex flex-col items-center justify-center gap-1.5 py-3 rounded-2xl transition-all duration-300 ${currentView === 'dashboard' ? 'text-indigo-400 bg-white/5 shadow-inner' : 'text-slate-500 hover:text-slate-300'}`}>
@@ -1564,6 +1723,12 @@ export default function App() {
                 <Camera size={22} strokeWidth={currentView === 'progress_tab' ? 3 : 2} /> 
                 <span className="text-[9px] font-black uppercase tracking-widest">Evolução</span>
               </button>
+              {userProfile.role === 'dev' && (
+                <button onClick={() => { setCurrentView('feedback_admin'); fetchAdminFeedbacks(); }} className={`flex-1 flex flex-col items-center justify-center gap-1.5 py-3 rounded-2xl transition-all duration-300 ${currentView === 'feedback_admin' ? 'text-amber-400 bg-white/5 shadow-inner' : 'text-slate-500 hover:text-slate-300'}`}>
+                  <MessageSquare size={22} strokeWidth={currentView === 'feedback_admin' ? 3 : 2} /> 
+                  <span className="text-[9px] font-black uppercase tracking-widest">Admin</span>
+                </button>
+              )}
           </div>
         </div>
       )}

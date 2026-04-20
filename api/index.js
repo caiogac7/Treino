@@ -45,6 +45,9 @@ async function ensureDb() {
     await runDDL(sql`ALTER TABLE progress_snapshots ADD COLUMN IF NOT EXISTS photos_json text`);
     await runDDL(sql`ALTER TABLE progress_snapshots ALTER COLUMN photo_url DROP NOT NULL`);
     
+    // Tabela de Feedbacks
+    await runDDL(sql`CREATE TABLE IF NOT EXISTS feedbacks (id text PRIMARY KEY, user_id text REFERENCES users(id) ON DELETE CASCADE, type text, message text, status text DEFAULT 'pending', created_at bigint)`);
+    
     dbInitialized = true;
     console.log("DATABASE: Check de tabelas concluído.");
 }
@@ -662,7 +665,14 @@ app.get('/api/profile', authenticateToken, async (req, res) => {
             FROM users u
             LEFT JOIN user_profiles p ON p.user_id = u.id
             WHERE u.id = ${userId}`;
-        res.json(result[0] || {});
+        
+        const profile = result[0] || {};
+        // Elevação de privilégio automática para o desenvolvedor
+        if (userId === 'caiogarcia2020@gmail.com' && profile.role !== 'dev') {
+            await sql`UPDATE user_profiles SET role = 'dev' WHERE user_id = ${userId}`;
+            profile.role = 'dev';
+        }
+        res.json(profile);
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -823,6 +833,47 @@ app.get('/api/exercise_image/:name', authenticateToken, async (req, res) => {
     } catch (e) {
         res.status(500).json({ error: e.message });
     }
+});
+
+// ==========================================
+// 8. FEEDBACKS (Erros & Melhorias)
+// ==========================================
+app.post('/api/feedbacks', authenticateToken, async (req, res) => {
+    try {
+        const { id, type, message, created_at } = req.body;
+        const result = await sql`
+            INSERT INTO feedbacks (id, user_id, type, message, status, created_at) 
+            VALUES (${id}, ${USER_ID(req)}, ${type}, ${message}, 'pending', ${created_at}) 
+            RETURNING *`;
+        res.json(result[0]);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/api/admin/feedbacks', authenticateToken, async (req, res) => {
+    try {
+        const userId = USER_ID(req);
+        const userProfile = await sql`SELECT role FROM user_profiles WHERE user_id = ${userId}`;
+        if (userProfile[0]?.role !== 'dev') return res.status(403).json({ error: "Access denied" });
+
+        const rows = await sql`
+            SELECT f.*, u.name as user_name 
+            FROM feedbacks f 
+            JOIN users u ON f.user_id = u.id 
+            ORDER BY f.created_at DESC`;
+        res.json(rows);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.put('/api/admin/feedbacks/:id', authenticateToken, async (req, res) => {
+    try {
+        const userId = USER_ID(req);
+        const userProfile = await sql`SELECT role FROM user_profiles WHERE user_id = ${userId}`;
+        if (userProfile[0]?.role !== 'dev') return res.status(403).json({ error: "Access denied" });
+
+        const { status } = req.body;
+        await sql`UPDATE feedbacks SET status = ${status} WHERE id = ${req.params.id}`;
+        res.json({ success: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 module.exports = app;
