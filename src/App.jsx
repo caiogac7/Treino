@@ -860,12 +860,34 @@ export default function App() {
             </div>
             <div className="flex-1">
                <label className="text-[10px] text-slate-400 block uppercase font-black tracking-widest mb-2">Fotos (HD)</label>
-               <input type="file" accept="image/*" multiple className="hidden" id="progFoto" onChange={(e)=>{if(e.target.files.length > 0) setProgressUploadFiles(Array.from(e.target.files))}} />
+               <input type="file" accept="image/*" multiple className="hidden" id="progFoto" onChange={(e)=>{
+                 if(e.target.files.length > 0) {
+                   setProgressUploadFiles(prev => [...prev, ...Array.from(e.target.files)]);
+                   e.target.value = null; // permite selecionar o mesmo arquivo se quiser
+                 }
+               }} />
                <button type="button" onClick={()=>document.getElementById('progFoto')?.click()} className="w-full bg-white/5 border border-white/10 hover:bg-white/10 rounded-xl py-3 px-4 text-slate-300 font-bold flex justify-center items-center gap-2">
-                 {progressUploadFiles.length > 0 ? <CheckCircle2 className="text-emerald-400" size={20}/> : <Camera size={20}/>} {progressUploadFiles.length > 0 ? `${progressUploadFiles.length} Fotos` : 'Câmera'}
+                 <Camera size={20}/> Adicionar Foto
                </button>
             </div>
           </div>
+
+          {progressUploadFiles.length > 0 && (
+            <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
+              {progressUploadFiles.map((file, i) => (
+                <div key={i} className="relative flex-shrink-0">
+                  <img src={URL.createObjectURL(file)} className="w-16 h-16 rounded-lg object-cover border border-white/20" />
+                  <button type="button" onClick={()=>setProgressUploadFiles(prev => prev.filter((_, idx)=>idx !== i))} className="absolute -top-1 -right-1 bg-red-500 rounded-full p-1 text-white shadow-lg">
+                    <Trash2 size={10}/>
+                  </button>
+                </div>
+              ))}
+              <button type="button" onClick={()=>setProgressUploadFiles([])} className="flex-shrink-0 w-16 h-16 rounded-lg border border-dashed border-red-500/50 flex flex-col items-center justify-center text-[10px] text-red-400 font-bold">
+                <Trash2 size={16}/> Limpar
+              </button>
+            </div>
+          )}
+
           <textarea value={newProgressNotes} onChange={(e)=>setNewProgressNotes(e.target.value)} placeholder="Anotações do shape, % gordura etc..." className="w-full bg-slate-950/80 border border-white/10 rounded-xl py-3 px-4 text-white resize-none min-h-[80px]" />
           <button type="submit" disabled={isPhotoUploading || progressUploadFiles.length === 0} className="w-full py-4 bg-emerald-500 hover:bg-emerald-400 text-emerald-950 font-black rounded-xl active:scale-95 transition-all disabled:opacity-30">
             {isPhotoUploading ? <Loader2 className="animate-spin mx-auto"/> : 'Salvar Evolução'}
