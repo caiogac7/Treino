@@ -18,8 +18,9 @@ app.use(express.json({ limit: '50mb' }));
 const sql = neon(process.env.DATABASE_URL);
 const PORT = process.env.PORT || 3001;
 
-// AUTO-FIX DATABASE TABLES
-(async () => {
+let dbInitialized = false;
+async function ensureDb() {
+    if (dbInitialized) return;
     const runDDL = async (query) => { try { await query; } catch(e) { console.error("DDL Step skipped/failed:", e.message); } };
     
     await runDDL(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone text`);
@@ -36,8 +37,11 @@ const PORT = process.env.PORT || 3001;
 
     await runDDL(sql`CREATE TABLE IF NOT EXISTS daily_stats (id text, user_id text REFERENCES users(id) ON DELETE CASCADE, streak integer, last_workout_date text, PRIMARY KEY(id, user_id))`);
     await runDDL(sql`CREATE TABLE IF NOT EXISTS progress_snapshots (id text PRIMARY KEY, user_id text REFERENCES users(id) ON DELETE CASCADE, photo_url text, weight real, date text, notes text, created_at bigint, photos_json text)`);
-    console.log("DATABASE: Check de tabelas concluído (passo a passo).");
-})();
+    await runDDL(sql`ALTER TABLE progress_snapshots ADD COLUMN IF NOT EXISTS photos_json text`);
+    
+    dbInitialized = true;
+    console.log("DATABASE: Check de tabelas concluído.");
+}
 
 // ==========================================
 // 0. AUTHENTICATION & MIDDLEWARE
@@ -219,6 +223,7 @@ app.delete('/api/food_logs/:id', authenticateToken, async (req, res) => {
 // ==========================================
 app.get('/api/diet_plan', authenticateToken, async (req, res) => {
     try {
+        await ensureDb();
         const userId = USER_ID(req);
         console.log(`[DIET] Buscando plano para: ${userId}`);
         const rows = await sql`SELECT * FROM diet_plan WHERE user_id = ${userId} LIMIT 1`;
@@ -432,34 +437,33 @@ app.get('/api/progress_snapshots', authenticateToken, async (req, res) => {
 
 app.post('/api/progress_snapshots', authenticateToken, async (req, res) => {
     try {
-        const { id, weight, date, notes, imageBase64, imagesBase64, created_at } = req.body;
-        console.log(`[UPLOAD] Multi-upload para o usuário: ${USER_ID(req)}, id: ${id}`);
+        await ensureDb();
+        const userId = USER_ID(req);
+        const { id, weight, date, notes, imagesBase64, created_at } = req.body;
         
-        // Suporta tanto o antigo (single) quanto o novo (multiple)
-        const imagesToProcess = imagesBase64 || (imageBase64 ? [imageBase64] : []);
-        const photoUrls = [];
-
-        for (let i = 0; i < imagesToProcess.length; i++) {
-            const buffer = Buffer.from(imagesToProcess[i], 'base64');
-            // Usamos 'private' pois o store do usuário é privado por padrão e não pode ser mudado
-            const blobInfo = await put(`progress-${id}-${i}.jpg`, buffer, { access: 'private', token: process.env.BLOB_READ_WRITE_TOKEN });
-            photoUrls.push(blobInfo.url);
-            console.log(`[UPLOAD] Foto ${i} enviada (private): ${blobInfo.url}`);
+        console.log(`[PROGRESS] Recebido upload para ${userId}, imagens: ${imagesBase64?.length}`);
+        const urls = [];
+        if (imagesBase64 && Array.isArray(imagesBase64)) {
+            for (let i = 0; i < imagesBase64.length; i++) {
+                const b64 = imagesBase64[i];
+                const buffer = Buffer.from(b64, 'base64');
+                const blob = await put(`progress-${userId}-${Date.now()}-${i}.jpg`, buffer, { 
+                    access: 'private', 
+                    token: process.env.BLOB_READ_WRITE_TOKEN 
+                });
+                urls.push(blob.url);
+            }
         }
         
-        const photo_url = photoUrls[0] || ''; // Fallback para compatibilidade
-        const photos_json = JSON.stringify(photoUrls);
-
-        const result = await sql`
-            INSERT INTO progress_snapshots (id, user_id, photo_url, weight, date, notes, created_at, photos_json) 
-            VALUES (${id}, ${USER_ID(req)}, ${photo_url}, ${weight}, ${date}, ${notes}, ${created_at}, ${photos_json}) 
-            RETURNING *`;
-        
-        console.log(`[UPLOAD] Registro inserido com ${photoUrls.length} fotos.`);
-        res.json(result[0]);
+        await sql`
+            INSERT INTO progress_snapshots (id, user_id, weight, date, notes, created_at, photos_json) 
+            VALUES (${id}, ${userId}, ${weight}, ${date}, ${notes}, ${created_at}, ${JSON.stringify(urls)})`;
+            
+        console.log(`[PROGRESS] Salvo com sucesso. URLs: ${urls.length}`);
+        res.json({ success: true, photos: urls });
     } catch (e) { 
-        console.error('[UPLOAD ERROR]:', e);
-        res.status(500).json({ error: "Erro interno no upload: " + e.message }); 
+        console.error("[PROGRESS ERROR]:", e);
+        res.status(500).json({ error: e.message }); 
     }
 });
 
@@ -555,6 +559,7 @@ app.post('/api/upload_diet', authenticateToken, async (req, res) => {
 
 app.get('/api/profile', authenticateToken, async (req, res) => {
     try {
+        await ensureDb();
         const userId = req.user.id;
         const result = await sql`
             SELECT u.id, u.name, u.phone, u.profile_picture_url, p.role, p.diet_pdf_url, p.diet_json 
@@ -567,34 +572,42 @@ app.get('/api/profile', authenticateToken, async (req, res) => {
 
 app.post('/api/profile', authenticateToken, async (req, res) => {
     try {
+        await ensureDb();
         const { name, phone, profilePictureBase64 } = req.body;
         const userId = req.user.id;
+        console.log(`[PROFILE UPDATE] Iniciando para ${userId}. Name: ${name}, Phone: ${phone}, HasImage: ${!!profilePictureBase64}`);
         
-        // 1. Atualizar dados básicos (Nome e Telefone)
+        // 1. Atualizar dados básicos
+        const updateName = name || null;
+        const updatePhone = phone || null;
+        
         await sql`UPDATE users SET 
-            name = COALESCE(${name}, name),
-            phone = COALESCE(${phone}, phone)
+            name = COALESCE(${updateName}, name),
+            phone = COALESCE(${updatePhone}, phone)
             WHERE id = ${userId}`;
+        console.log(`[PROFILE UPDATE] Dados básicos (users) OK.`);
             
         // 2. Tratar Foto de Perfil se houver Base64
         let finalPicUrl = null;
         if (profilePictureBase64) {
+            console.log(`[PROFILE UPDATE] Enviando foto para o Blob...`);
             const buffer = Buffer.from(profilePictureBase64, 'base64');
             const blobInfo = await put(`profile-${userId}.jpg`, buffer, { 
                 access: 'private', 
                 token: process.env.BLOB_READ_WRITE_TOKEN 
             });
             finalPicUrl = blobInfo.url;
+            console.log(`[PROFILE UPDATE] Foto enviada: ${finalPicUrl}`);
             
-            // Salva a Foto na tabela USERS
             await sql`UPDATE users SET 
                 profile_picture_url = ${finalPicUrl} 
                 WHERE id = ${userId}`;
+            console.log(`[PROFILE UPDATE] Foto salva no banco OK.`);
         }
         
         res.json({ success: true, profile_picture_url: finalPicUrl });
     } catch (e) { 
-        console.error("ERRO PROFILE POST:", e);
+        console.error("[PROFILE POST ERROR]:", e);
         res.status(500).json({ error: e.message }); 
     }
 });
