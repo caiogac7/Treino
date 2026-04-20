@@ -477,28 +477,8 @@ export default function App() {
     }
     setIsPhotoUploading(false);
   };
-  const [isDietUploading, setIsDietUploading] = useState(false);
-  const handleUploadDiet = async (e) => {
-    const file = e.target.files[0];
-    if (!file || !user) return;
-    setIsDietUploading(true);
-    showToast('Analisando Dieta com IA...', 'info');
-    try {
-      const reader = new FileReader();
-      reader.readAsDataURL(file);
-      reader.onload = async () => {
-        const base64 = reader.result.split(',')[1];
-        const payload = file.type.includes('pdf') ? { pdfBase64: base64 } : { imageBase64: base64 };
-        await apiPost('/upload_diet', payload);
-        showToast('Dieta importada e analisada!', 'success');
-        fetchProfile();
-      };
-    } catch(err) { 
-      showToast('Erro ao processar dieta', 'error'); 
-      console.error(err);
-    }
-    setIsDietUploading(false);
-  };
+  // Removido handleUploadDiet legado para evitar conflitos. 
+  // O App agora usa handleDietUpload (linha 505) que sincroniza com analyze_diet.
 
   const deleteProgress = async (id) => { await apiDelete(`/progress_snapshots/${id}`); fetchData(); };
 
@@ -864,7 +844,7 @@ export default function App() {
         </div>
         
         <div className="bg-slate-950/50 border border-dashed border-white/10 rounded-2xl p-6 text-center">
-          <input type="file" accept="application/pdf,image/*" className="hidden" id="dietPdf" onChange={handleUploadDiet} />
+          <input type="file" accept="application/pdf,image/*" className="hidden" id="dietPdf" onChange={handleDietUpload} />
           <p className="text-slate-400 text-xs mb-4">Escolha um PDF ou Foto da sua dieta para que a IA extraia suas metas.</p>
           <button 
              onClick={() => document.getElementById('dietPdf')?.click()}
