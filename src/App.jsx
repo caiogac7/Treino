@@ -356,7 +356,7 @@ export default function App() {
         updates.profilePictureBase64 = await compressImage(updates.photo, 400, 0.7);
         delete updates.photo;
       }
-      await apiPost('/profile/update', updates);
+      await apiPost('/profile', updates);
       showToast("Perfil atualizado!");
       fetchProfile();
     } catch (err) { showToast("Erro ao atualizar", "error"); }
@@ -1054,24 +1054,29 @@ export default function App() {
           </div>
 
           {progressUploadFiles.length > 0 && (
-            <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
-              {progressUploadFiles.map((file, i) => (
-                <div key={i} className="relative flex-shrink-0">
-                  <img src={URL.createObjectURL(file)} className="w-16 h-16 rounded-lg object-cover border border-white/20" />
-                  <button type="button" onClick={()=>setProgressUploadFiles(prev => prev.filter((_, idx)=>idx !== i))} className="absolute -top-1 -right-1 bg-red-500 rounded-full p-1 text-white shadow-lg">
-                    <Trash2 size={10}/>
+            <div className="flex gap-2 overflow-x-auto py-2 px-1 custom-scrollbar">
+              {progressUploadFiles.map((file, idx) => (
+                <div key={idx} className="relative w-24 h-24 shrink-0 group">
+                  <img src={URL.createObjectURL(file)} className="w-full h-full object-cover rounded-2xl border border-white/10" alt="Preview" />
+                  <button 
+                    type="button" 
+                    onClick={() => setProgressUploadFiles(prev => prev.filter((_, i) => i !== idx))} 
+                    className="absolute -top-2 -right-2 bg-rose-500 text-white rounded-full p-1.5 shadow-xl hover:scale-110 active:scale-95 transition-all z-10"
+                  >
+                    <X size={14} />
                   </button>
                 </div>
               ))}
-              <button type="button" onClick={()=>setProgressUploadFiles([])} className="flex-shrink-0 w-16 h-16 rounded-lg border border-dashed border-red-500/50 flex flex-col items-center justify-center text-[10px] text-red-400 font-bold">
-                <Trash2 size={16}/> Limpar
-              </button>
             </div>
           )}
 
-          <textarea value={newProgressNotes} onChange={(e)=>setNewProgressNotes(e.target.value)} placeholder="Anotações do shape, % gordura etc..." className="w-full bg-slate-950/80 border border-white/10 rounded-xl py-3 px-4 text-white resize-none min-h-[80px]" />
-          <button type="submit" disabled={isPhotoUploading || progressUploadFiles.length === 0} className="w-full py-4 bg-emerald-500 hover:bg-emerald-400 text-emerald-950 font-black rounded-xl active:scale-95 transition-all disabled:opacity-30">
-            {isPhotoUploading ? <Loader2 className="animate-spin mx-auto"/> : 'Salvar Evolução'}
+          <div>
+            <textarea value={newProgressNotes} onChange={(e)=>setNewProgressNotes(e.target.value)} placeholder="Como você se sente hoje? Observações sobre o shape, pump, etc..." className="w-full bg-slate-950/80 border border-white/10 rounded-xl p-4 text-white text-base focus:outline-none focus:border-indigo-500 transition-all resize-none min-h-[100px]" />
+          </div>
+
+          <button type="submit" disabled={isPhotoUploading || (progressUploadFiles.length === 0 && !newProgressWeight)} className="w-full py-4 bg-emerald-500 hover:bg-emerald-400 text-emerald-950 font-black rounded-xl transition-all shadow-[0_0_20px_rgba(16,185,129,0.2)] active:scale-95 disabled:opacity-30 uppercase tracking-widest flex items-center justify-center gap-2">
+            {isPhotoUploading ? <Loader2 className="animate-spin" size={20} /> : <Save size={20} />}
+            Salvar Evolução
           </button>
         </form>
       </div>
