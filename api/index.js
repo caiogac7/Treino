@@ -26,6 +26,9 @@ const PORT = process.env.PORT || 3001;
         await sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS diet_json jsonb`;
         await sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS profile_picture_url text`;
         await sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS phone text`;
+        
+        await sql`CREATE TABLE IF NOT EXISTS diet_plan (id text, user_id text REFERENCES users(id) ON DELETE CASCADE, target_calories integer, target_protein integer, target_carbs integer, target_fat integer, meals_json text, updated_at bigint, PRIMARY KEY(id, user_id))`;
+        await sql`CREATE TABLE IF NOT EXISTS daily_stats (id text, user_id text REFERENCES users(id) ON DELETE CASCADE, streak integer, last_workout_date text, PRIMARY KEY(id, user_id))`;
         await sql`CREATE TABLE IF NOT EXISTS progress_snapshots (id text PRIMARY KEY, user_id text REFERENCES users(id) ON DELETE CASCADE, photo_url text, weight real, date text, notes text, created_at bigint, photos_json text)`;
         
         // MIGRATION: Se photos_json estiver nulo mas photo_url existir, popula o json.
@@ -575,6 +578,21 @@ app.post('/api/profile/reset', authenticateToken, async (req, res) => {
         await sql`DELETE FROM progress_snapshots WHERE user_id = ${userId}`;
         await sql`UPDATE user_profiles SET diet_json = NULL, diet_pdf_url = NULL WHERE user_id = ${userId}`;
         res.json({ success: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/profile/update_diet_file', authenticateToken, async (req, res) => {
+    try {
+        const { imageBase64, fileName } = req.body;
+        const userId = req.user.id;
+        const buffer = Buffer.from(imageBase64, 'base64');
+        const blobInfo = await put(`diet-${userId}-${fileName}`, buffer, { 
+            access: 'private', 
+            token: process.env.BLOB_READ_WRITE_TOKEN 
+        });
+        
+        await sql`UPDATE user_profiles SET diet_pdf_url = ${blobInfo.url} WHERE user_id = ${userId}`;
+        res.json({ success: true, diet_pdf_url: blobInfo.url });
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
