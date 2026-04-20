@@ -397,9 +397,9 @@ app.post('/api/progress_snapshots', authenticateToken, async (req, res) => {
         let photo_url = '';
         if (imageBase64) {
             const buffer = Buffer.from(imageBase64, 'base64');
-            const blobInfo = await put(`progress-${id}.jpg`, buffer, { access: 'public', token: process.env.BLOB_READ_WRITE_TOKEN });
+            const blobInfo = await put(`progress-${id}.jpg`, buffer, { access: 'private', token: process.env.BLOB_READ_WRITE_TOKEN });
             photo_url = blobInfo.url;
-            console.log(`[UPLOAD] Foto enviada para Vercel Blob: ${photo_url}`);
+            console.log(`[UPLOAD] Foto enviada para Vercel Blob (private): ${photo_url}`);
         }
         
         const result = await sql`
