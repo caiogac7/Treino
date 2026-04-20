@@ -393,9 +393,19 @@ app.post('/api/analyze_meal', authenticateToken, async (req, res) => {
 
 app.post('/api/analyze_routine', authenticateToken, async (req, res) => {
     try {
-        const { imagesBase64 } = req.body;
-        const systemPrompt = `Estraia o plano de treino destas imagens. Retorne ESTRITAMENTE em JSON VÁLIDO: { "name": "Nome Treino", "focus": "Peito", "exercises": [{ "name": "Supino Reto", "sets": "3", "reps": "10 a 12" }] }`;
-        const result = await callOpenAIVision(systemPrompt, imagesBase64 || [], "Identifique a ficha e exercícios.");
+        const { imagesBase64, textPrompt } = req.body;
+        const systemPrompt = `Você é um personal trainer especialista em extração de treinos. 
+        Analise o texto e/ou imagens enviados e extraia o plano de treino completo. 
+        Retorne ESTRITAMENTE um objeto JSON válido sem markdown:
+        { 
+          "name": "Nome do Treino", 
+          "focus": "Foco do Treino (ex: Inferiores)", 
+          "exercises": [
+            { "name": "Supino Reto", "sets": "3", "reps": "10-12" }
+          ] 
+        }`;
+        const userPrompt = textPrompt ? `TEXTO DO TREINO: "${textPrompt}". Analise também as imagens se enviadas para complementar.` : "Identifique a ficha e exercícios nestas imagens.";
+        const result = await callOpenAIVision(systemPrompt, imagesBase64 || [], userPrompt);
         res.json(result);
     } catch (e) { console.error('Analyze Routine Error:', e); res.status(500).json({ error: e.message }); }
 });

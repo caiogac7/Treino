@@ -6,7 +6,7 @@ import {
   UtensilsCrossed, Award, ImageOff, Camera, Loader2, Trash2,
   Images, FileText, PieChart, Send, X, ArrowLeft, Upload,
   Heart, Edit2, Edit3, AlertTriangle, RefreshCw, Plus, Target,
-  Calculator, Eye, User, Settings, Phone, Lock
+  Calculator, Eye, User, Settings, Phone, Lock, Sparkles, Zap
 } from 'lucide-react';
 import LoginScreen from './Login';
 
@@ -138,6 +138,8 @@ export default function App() {
   const [dietPlan, setDietPlan] = useState(null); 
   const [patients, setPatients] = useState([]);
   const [patientMode, setPatientMode] = useState(null);
+  const [routineInputText, setRoutineInputText] = useState('');
+  const [routineInputFiles, setRoutineInputFiles] = useState([]);
   const [progressSnapshots, setProgressSnapshots] = useState([]);
   const [progressUploadFiles, setProgressUploadFiles] = useState([]);
   const [newProgressNotes, setNewProgressNotes] = useState('');
@@ -436,21 +438,50 @@ export default function App() {
     setIsCalculatingMeal(false);
   };
 
-  const handleRoutineUpload = async (e) => {
-    const files = Array.from(e.target.files); if (!files.length) return; setIsImportingDiet(true); showToast("Processando via GPT-4o...", "info");
+  const handleImportRoutine = async (e) => {
+    if (e) e.preventDefault();
+    if (!routineInputText.trim() && routineInputFiles.length === 0) return;
+    
+    setIsImportingDiet(true); 
+    showToast("Extraindo Treino com I.A...", "info");
+    
     try {
       const imagesBase64 = [];
-      for (const f of files) {
-        imagesBase64.push(await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result.split(',')[1]); r.readAsDataURL(f); }));
+      for (const f of routineInputFiles) {
+        imagesBase64.push(await compressImage(f, 1500, 0.7));
       }
-      const res = await apiPost('/analyze_routine', { imagesBase64 });
-      const md = await res.json();
-      if(md.error) throw new Error();
       
-      await apiPost('/routines', { id: `rout_${Date.now()}`, name: md.name || "Novo Treino", focus: md.focus || "", created_at: Date.now(), exercises_json: md.exercises.map((ex, i) => ({ id: `ex_${Date.now()}_${i}`, name: ex.name, defaultSets: parseInt(ex.sets) || 3, defaultReps: parseInt(ex.reps) || 12, repsString: ex.reps })) });
-      showToast("Ficha de treino importada de foto!"); fetchData();
-    } catch(err) { showToast("Falha na importação.", "error"); }
-    setIsImportingDiet(false); if (fileInputRef.current) fileInputRef.current.value = "";
+      const res = await apiPost('/analyze_routine', { 
+        imagesBase64, 
+        textPrompt: routineInputText.trim() 
+      });
+      
+      const md = await res.json();
+      if(md.error) throw new Error(md.error);
+      
+      await apiPost('/routines', { 
+        id: `rout_${Date.now()}`, 
+        name: md.name || "Novo Treino", 
+        focus: md.focus || "", 
+        created_at: Date.now(), 
+        exercises_json: (md.exercises || []).map((ex, i) => ({ 
+          id: `ex_${Date.now()}_${i}`, 
+          name: ex.name, 
+          defaultSets: parseInt(ex.sets) || 3, 
+          defaultReps: parseInt(ex.reps) || 12, 
+          repsString: ex.reps 
+        })) 
+      });
+      
+      setRoutineInputText('');
+      setRoutineInputFiles([]);
+      showToast("Ficha de treino gerada com sucesso!"); 
+      fetchData();
+    } catch(err) { 
+      showToast("Falha na extração. Tente fotos mais legíveis.", "error"); 
+      console.error(err);
+    }
+    setIsImportingDiet(false);
   };
 
   const deleteRoutine = async (id, e) => { e.stopPropagation(); if (!user) return; await apiDelete(`/routines/${id}`); showToast("Treino excluído.", "error"); fetchData(); };
@@ -711,17 +742,43 @@ export default function App() {
     </div>
   );
 
-  const renderRoutines = () => (
     <div className="space-y-6 pb-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="glass-pane rounded-[2rem] p-8 text-center shadow-xl relative overflow-hidden group">
-        <div className="absolute top-0 left-0 w-32 h-32 bg-indigo-500/10 rounded-full blur-3xl -ml-10 -mt-10 group-hover:bg-indigo-500/20 transition-all"></div>
-        <Upload className="mx-auto text-indigo-400 mb-4 group-hover:scale-110 transition-transform" size={40} />
-        <h3 className="text-white font-black text-xl mb-2">Importar do Google Keep</h3>
-        <p className="text-slate-400 text-sm mb-6 max-w-[200px] mx-auto leading-relaxed">Faça upload de fotos das suas fichas de treino antigas para o app.</p>
-        <input type="file" accept="image/*" multiple className="hidden" ref={fileInputRef} onChange={handleRoutineUpload} />
-        <button onClick={() => fileInputRef.current?.click()} disabled={isImportingDiet} className="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-black py-4 rounded-xl active:scale-95 transition-all shadow-[0_0_20px_rgba(99,102,241,0.3)] disabled:opacity-50 tracking-wide">
-          {isImportingDiet ? 'Lendo imagens com I.A...' : 'Subir Imagens da Ficha'}
-        </button>
+      <div className="glass-pane rounded-[2rem] p-6 shadow-xl relative overflow-hidden group border border-indigo-500/10">
+        <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-500/5 rounded-full blur-3xl -mr-10 -mt-10"></div>
+        <h3 className="text-white font-black text-xl mb-4 flex items-center gap-2"><Sparkles className="text-indigo-400" size={24}/> Importador Mágico</h3>
+        
+        <textarea 
+          placeholder="Cole seu treino aqui... (ex: 3x10 Supino Reto, 4x12 Leg Press)" 
+          className="w-full bg-slate-950/80 border border-white/10 rounded-2xl p-4 text-white text-sm focus:outline-none focus:border-indigo-500 transition-all resize-none min-h-[120px] mb-4"
+          value={routineInputText}
+          onChange={(e) => setRoutineInputText(e.target.value)}
+        />
+
+        {routineInputFiles.length > 0 && (
+          <div className="flex gap-2 overflow-x-auto pb-4 mb-2 scrollbar-hide">
+            {routineInputFiles.map((f, i) => (
+              <div key={i} className="relative w-16 h-16 shrink-0 rounded-xl overflow-hidden border border-white/20">
+                <img src={URL.createObjectURL(f)} className="w-full h-full object-cover" />
+                <button onClick={() => setRoutineInputFiles(prev => prev.filter((_, idx) => idx !== i))} className="absolute top-1 right-1 bg-red-500 text-white rounded-full p-1"><X size={10}/></button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="flex gap-2">
+          <input type="file" accept="image/*" multiple className="hidden" ref={fileInputRef} onChange={(e) => setRoutineInputFiles(Array.from(e.target.files))} />
+          <button onClick={() => fileInputRef.current?.click()} className="flex items-center justify-center gap-2 bg-white/5 hover:bg-white/10 text-slate-300 p-4 rounded-xl transition-all active:scale-95 border border-white/5 text-sm font-bold">
+             <Camera size={20} className={routineInputFiles.length > 0 ? "text-indigo-400" : ""} />
+             Fotos
+          </button>
+          <button 
+            onClick={handleImportRoutine} 
+            disabled={isImportingDiet || (!routineInputText.trim() && routineInputFiles.length === 0)}
+            className="flex-1 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-black py-4 rounded-xl active:scale-95 transition-all shadow-[0_0_20px_rgba(99,102,241,0.3)] disabled:opacity-50 tracking-wide flex items-center justify-center gap-2"
+          >
+            {isImportingDiet ? <Loader2 className="animate-spin" size={20}/> : <><Zap size={20}/> Importar Treino</>}
+          </button>
+        </div>
       </div>
 
       <div className="space-y-4 pt-4">
