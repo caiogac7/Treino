@@ -443,7 +443,11 @@ export default function App() {
   const [isPhotoUploading, setIsPhotoUploading] = useState(false);
   const handleAddProgress = async (e) => {
     e.preventDefault();
-    if (progressUploadFiles.length === 0 || !user) return;
+    if (!user) return;
+    if (progressUploadFiles.length === 0 && !newProgressWeight.trim()) {
+      showToast("Insira o peso ou uma foto", "info");
+      return;
+    }
     setIsPhotoUploading(true);
     try {
       const imagesBase64 = [];
@@ -1048,7 +1052,7 @@ export default function App() {
                  }
                }} />
                <button type="button" onClick={()=>document.getElementById('progFoto')?.click()} className="w-full bg-white/5 border border-white/10 hover:bg-white/10 rounded-xl py-3 px-4 text-slate-300 font-bold flex justify-center items-center gap-2">
-                 <Camera size={20}/> Adicionar Foto
+                 <Camera size={20}/> {progressUploadFiles.length > 0 ? `${progressUploadFiles.length} foto(s) selecionada(s)` : 'Adicionar Foto'}
                </button>
             </div>
           </div>
