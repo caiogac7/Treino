@@ -521,6 +521,7 @@ export default function App() {
       // 2. Análise da IA
       const res = await apiPost('/analyze_diet', { imageBase64 });
       const md = await res.json();
+      console.log("[DIET AI RESULT]:", md);
       if (md.error) throw new Error(md.error);
       
       // 3. Salvar no Plano de Dieta Principal (Dashboard)
@@ -617,8 +618,13 @@ export default function App() {
             <ArrowLeft size={16}/> Sair do Painel do Aluno
           </button>
         )}
-        <div className="flex items-center gap-2 mb-3 px-2 text-indigo-400">
-            <PieChart size={18} /><h2 className="text-xs font-bold uppercase tracking-widest text-slate-400">Resumo de Hoje</h2>
+        <div className="flex justify-between items-center mb-3 px-2">
+            <div className="flex items-center gap-2 text-indigo-400">
+                <PieChart size={18} /><h2 className="text-xs font-bold uppercase tracking-widest text-slate-400">Resumo de Hoje</h2>
+            </div>
+            <button onClick={() => { showToast('Atualizando...', 'info'); fetchData(); }} className="text-slate-500 hover:text-indigo-400 transition-colors active:rotate-180 duration-500">
+                <RefreshCw size={16} />
+            </button>
         </div>
         <div className="glass-pane rounded-[2rem] p-7 shadow-2xl relative overflow-hidden group">
           <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-500/10 rounded-full blur-3xl -mr-10 -mt-10"></div>

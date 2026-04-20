@@ -20,27 +20,23 @@ const PORT = process.env.PORT || 3001;
 
 // AUTO-FIX DATABASE TABLES
 (async () => {
-    try {
-        await sql`CREATE TABLE IF NOT EXISTS user_profiles (user_id text REFERENCES users(id) ON DELETE CASCADE, role text, nutritionist_id text REFERENCES users(id), PRIMARY KEY(user_id), diet_pdf_url text, diet_json jsonb, profile_picture_url text, phone text)`;
-        await sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS diet_pdf_url text`;
-        await sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS diet_json jsonb`;
-        await sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS profile_picture_url text`;
-        await sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS phone text`;
-        
-        await sql`CREATE TABLE IF NOT EXISTS diet_plan (id text, user_id text REFERENCES users(id) ON DELETE CASCADE, target_calories integer, target_protein integer, target_carbs integer, target_fat integer, meals_json text, updated_at bigint, PRIMARY KEY(id, user_id))`;
-        await sql`ALTER TABLE diet_plan ADD COLUMN IF NOT EXISTS target_carbs integer`;
-        await sql`ALTER TABLE diet_plan ADD COLUMN IF NOT EXISTS target_fat integer`;
-        await sql`ALTER TABLE diet_plan ADD COLUMN IF NOT EXISTS meals_json text`;
-        await sql`ALTER TABLE diet_plan ADD COLUMN IF NOT EXISTS updated_at bigint`;
+    const runDDL = async (query) => { try { await query; } catch(e) { console.error("DDL Step skipped/failed:", e.message); } };
+    
+    await runDDL(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone text`);
+    await runDDL(sql`CREATE TABLE IF NOT EXISTS user_profiles (user_id text REFERENCES users(id) ON DELETE CASCADE, role text, nutritionist_id text REFERENCES users(id), PRIMARY KEY(user_id), diet_pdf_url text, diet_json jsonb, profile_picture_url text)`);
+    await runDDL(sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS diet_pdf_url text`);
+    await runDDL(sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS diet_json jsonb`);
+    await runDDL(sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS profile_picture_url text`);
+    
+    await runDDL(sql`CREATE TABLE IF NOT EXISTS diet_plan (id text, user_id text REFERENCES users(id) ON DELETE CASCADE, target_calories integer, target_protein integer, target_carbs integer, target_fat integer, meals_json text, updated_at bigint, PRIMARY KEY(id, user_id))`);
+    await runDDL(sql`ALTER TABLE diet_plan ADD COLUMN IF NOT EXISTS target_carbs integer`);
+    await runDDL(sql`ALTER TABLE diet_plan ADD COLUMN IF NOT EXISTS target_fat integer`);
+    await runDDL(sql`ALTER TABLE diet_plan ADD COLUMN IF NOT EXISTS meals_json text`);
+    await runDDL(sql`ALTER TABLE diet_plan ADD COLUMN IF NOT EXISTS updated_at bigint`);
 
-        await sql`CREATE TABLE IF NOT EXISTS daily_stats (id text, user_id text REFERENCES users(id) ON DELETE CASCADE, streak integer, last_workout_date text, PRIMARY KEY(id, user_id))`;
-        await sql`CREATE TABLE IF NOT EXISTS progress_snapshots (id text PRIMARY KEY, user_id text REFERENCES users(id) ON DELETE CASCADE, photo_url text, weight real, date text, notes text, created_at bigint, photos_json text)`;
-        
-        // MIGRATION: Se photos_json estiver nulo mas photo_url existir, popula o json.
-        await sql`UPDATE progress_snapshots SET photos_json = json_build_array(photo_url)::text WHERE photos_json IS NULL AND photo_url IS NOT NULL AND photo_url != ''`;
-        
-        console.log("DATABASE: Check de tabelas e migração concluídos.");
-    } catch(e) { console.error("DDL ERROR:", e); }
+    await runDDL(sql`CREATE TABLE IF NOT EXISTS daily_stats (id text, user_id text REFERENCES users(id) ON DELETE CASCADE, streak integer, last_workout_date text, PRIMARY KEY(id, user_id))`);
+    await runDDL(sql`CREATE TABLE IF NOT EXISTS progress_snapshots (id text PRIMARY KEY, user_id text REFERENCES users(id) ON DELETE CASCADE, photo_url text, weight real, date text, notes text, created_at bigint, photos_json text)`);
+    console.log("DATABASE: Check de tabelas concluído (passo a passo).");
 })();
 
 // ==========================================
@@ -406,8 +402,20 @@ app.post('/api/analyze_routine', authenticateToken, async (req, res) => {
 app.post('/api/analyze_diet', authenticateToken, async (req, res) => {
     try {
         const { imageBase64 } = req.body;
-        const systemPrompt = `Extraia dados da dieta das imagens. Retorne ESTRITAMENTE em JSON VÁLIDO: { "target_calories": 2000, "target_protein": 150, "target_carbs": 200, "target_fat": 60, "meals": [{"name": "Café", "details": "2 ovos"}] }`;
-        const result = await callOpenAIVision(systemPrompt, imageBase64 ? [imageBase64] : [], "Extraia as informações do plano alimentar.");
+        const systemPrompt = `Você é um nutricionista especialista. Analise o PLANO ALIMENTAR enviado. 
+        Retorne ESTRITAMENTE em JSON VÁLIDO obedecendo esta estrutura:
+        { 
+          "target_calories": 2500, 
+          "target_protein": 180, 
+          "target_carbs": 300, 
+          "target_fat": 70, 
+          "meals": [
+            {"name": "08:00 - Café da Manhã", "details": "4 ovos, 200g arroz, 1 maçã"},
+            {"name": "12:00 - Almoço", "details": "200g frango, 250g batata doce, salada"}
+          ] 
+        }
+        Extraia o máximo de detalhes possível de cada refeição.`;
+        const result = await callOpenAIVision(systemPrompt, imageBase64 ? [imageBase64] : [], "Extraia as informações do plano alimentar detalhadamente.");
         res.json(result);
     } catch (e) { console.error('Analyze Diet Error:', e); res.status(500).json({ error: e.message }); }
 });
@@ -547,31 +555,30 @@ app.post('/api/upload_diet', authenticateToken, async (req, res) => {
 
 app.get('/api/profile', authenticateToken, async (req, res) => {
     try {
-        const profile = await sql`
-            SELECT up.*, u.name 
-            FROM user_profiles up 
-            JOIN users u ON up.user_id = u.id 
-            WHERE up.user_id = ${USER_ID(req)}`;
-        res.json(profile[0] || {});
+        const userId = req.user.id;
+        const result = await sql`
+            SELECT u.id, u.name, u.phone, p.role, p.profile_picture_url, p.diet_pdf_url, p.diet_json 
+            FROM users u
+            LEFT JOIN user_profiles p ON p.user_id = u.id
+            WHERE u.id = ${userId}`;
+        res.json(result[0] || {});
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/api/profile/update', authenticateToken, async (req, res) => {
+app.post('/api/profile', authenticateToken, async (req, res) => {
     try {
-        const { name, phone, profilePictureBase64 } = req.body;
-        const userId = req.user.id; // Sempre o usuário logado para perfil próprio
+        const { name, phone, profile_picture_url } = req.body;
+        const userId = req.user.id;
         
-        if (name) await sql`UPDATE users SET name = ${name} WHERE id = ${userId}`;
-        
-        let picUrl = null;
-        if (profilePictureBase64) {
-            const buffer = Buffer.from(profilePictureBase64, 'base64');
-            const blobInfo = await put(`profile-${userId}.jpg`, buffer, { access: 'private', token: process.env.BLOB_READ_WRITE_TOKEN });
-            picUrl = blobInfo.url;
-        }
-
+        // Atualiza Users
+        await sql`UPDATE users SET 
+            name = COALESCE(${name}, name),
+            phone = COALESCE(${phone}, phone)
+            WHERE id = ${userId}`;
+            
+        // Atualiza Profile
+        const picUrl = profile_picture_url || null;
         await sql`UPDATE user_profiles SET 
-            phone = COALESCE(${phone}, phone), 
             profile_picture_url = COALESCE(${picUrl}, profile_picture_url) 
             WHERE user_id = ${userId}`;
         
