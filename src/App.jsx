@@ -438,7 +438,7 @@ export default function App() {
       reader.readAsDataURL(file);
       reader.onload = async () => {
         const base64 = reader.result.split(',')[1];
-        await apiPost('/api/upload_diet', { pdfBase64: base64 });
+        await apiPost('/upload_diet', { pdfBase64: base64 });
         showToast('Dieta atualizada!', 'success');
         fetchProfile();
       };
@@ -496,17 +496,9 @@ export default function App() {
                 {currentView === 'nutritionist_dashboard' && 'Meus Alunos'}
               </h1>
               <button onClick={handleLogout} className="text-[9px] font-black uppercase tracking-widest text-red-500 bg-red-500/10 border border-red-500/20 px-2.5 py-1.5 rounded-lg hover:bg-red-500/20">Sair</button>
-            </div>
-            {currentView === 'diet' && (
-              <div>
-                <input type="file" accept="image/*" className="hidden" ref={dietInputRef} onChange={handleDietUpload} />
-                <button onClick={() => dietInputRef.current?.click()} className="p-3 bg-rose-500/10 text-rose-400 rounded-full hover:bg-rose-500/20 active:scale-95 transition-all shadow-inner">
-                  {isImportingDiet ? <Loader2 size={22} className="animate-spin"/> : <FileText size={22}/>}
-                </button>
-              </div>
-            )}
           </div>
         </div>
+      </div>
       );
     }
     return (
