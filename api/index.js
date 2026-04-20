@@ -674,12 +674,26 @@ app.post('/api/profile/change_password', authenticateToken, async (req, res) => 
 app.post('/api/profile/reset', authenticateToken, async (req, res) => {
     try {
         const userId = req.user.id;
-        await sql`DELETE FROM logs WHERE user_id = ${userId}`;
+        console.log(`[RESET] Iniciando reset total para: ${userId}`);
+        
+        // Deletar de todas as tabelas de atividade
         await sql`DELETE FROM food_logs WHERE user_id = ${userId}`;
         await sql`DELETE FROM progress_snapshots WHERE user_id = ${userId}`;
+        await sql`DELETE FROM logs WHERE user_id = ${userId}`; // caso exista
+        await sql`DELETE FROM journeys WHERE user_id = ${userId}`;
+        await sql`DELETE FROM journey_notes WHERE user_id = ${userId}`;
+        await sql`DELETE FROM diet_plan WHERE user_id = ${userId}`;
+        await sql`DELETE FROM daily_stats WHERE user_id = ${userId}`;
+        
+        // Limpar referências no perfil
         await sql`UPDATE user_profiles SET diet_json = NULL, diet_pdf_url = NULL WHERE user_id = ${userId}`;
+        
+        console.log(`[RESET] Reset concluído para: ${userId}`);
         res.json({ success: true });
-    } catch (e) { res.status(500).json({ error: e.message }); }
+    } catch (e) { 
+        console.error("[RESET ERROR]:", e);
+        res.status(500).json({ error: e.message }); 
+    }
 });
 
 app.post('/api/profile/update_diet_file', authenticateToken, async (req, res) => {
