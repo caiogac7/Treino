@@ -447,10 +447,11 @@ app.post('/api/progress_snapshots', authenticateToken, async (req, res) => {
             for (let i = 0; i < imagesBase64.length; i++) {
                 const b64 = imagesBase64[i];
                 const buffer = Buffer.from(b64, 'base64');
-                const blob = await put(`progress-${userId}-${Date.now()}-${i}.jpg`, buffer, { 
-                    access: 'private', 
-                    token: process.env.BLOB_READ_WRITE_TOKEN 
-                });
+            const blob = await put(`progress-${userId}-${Date.now()}-${i}.jpg`, buffer, { 
+                access: 'private', 
+                addRandomSuffix: true,
+                token: process.env.BLOB_READ_WRITE_TOKEN 
+            });
                 urls.push(blob.url);
             }
         }
@@ -594,6 +595,7 @@ app.post('/api/profile', authenticateToken, async (req, res) => {
             const buffer = Buffer.from(profilePictureBase64, 'base64');
             const blobInfo = await put(`profile-${userId}.jpg`, buffer, { 
                 access: 'private', 
+                addRandomSuffix: true,
                 token: process.env.BLOB_READ_WRITE_TOKEN 
             });
             finalPicUrl = blobInfo.url;
@@ -638,8 +640,9 @@ app.post('/api/profile/update_diet_file', authenticateToken, async (req, res) =>
         const { imageBase64, fileName } = req.body;
         const userId = req.user.id;
         const buffer = Buffer.from(imageBase64, 'base64');
-        const blobInfo = await put(`diet-${userId}-${fileName}`, buffer, { 
+        const blobInfo = await put(fileName || `diet-${userId}-${Date.now()}.pdf`, buffer, { 
             access: 'private', 
+            addRandomSuffix: true,
             token: process.env.BLOB_READ_WRITE_TOKEN 
         });
         
