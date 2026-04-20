@@ -5,7 +5,8 @@ import {
   Play, LayoutDashboard, Save,
   UtensilsCrossed, Award, ImageOff, Camera, Loader2, Trash2,
   Images, FileText, PieChart, Send, X, ArrowLeft, Upload,
-  Heart, Edit2, Edit3, AlertTriangle, RefreshCw, Plus, Target
+  Heart, Edit2, Edit3, AlertTriangle, RefreshCw, Plus, Target,
+  Calculator, Eye
 } from 'lucide-react';
 import LoginScreen from './Login';
 
@@ -201,6 +202,13 @@ export default function App() {
       const progRes = await apiGet('/progress_snapshots');
       if(progRes && !progRes.error) setProgressSnapshots(progRes);
     } catch(e) { console.error("Erro na busca de dados REST", e); }
+  };
+
+  const fetchProfile = async () => {
+    try {
+      const data = await apiGet('/profile');
+      setUserProfile(data);
+    } catch(err) { console.error("Erro ao buscar perfil:", err); }
   };
 
   useEffect(() => {
