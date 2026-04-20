@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Flame, Droplets, Apple, Dumbbell, Calendar, 
-  History, Activity, CheckCircle2, ChevronRight, 
+  History, Activity, CheckCircle2, ChevronRight, ChevronDown, 
   Play, LayoutDashboard, Save,
   UtensilsCrossed, Award, ImageOff, Camera, Loader2, Trash2,
   Images, FileText, PieChart, Send, X, ArrowLeft, Upload,
