@@ -737,10 +737,56 @@ app.post('/api/profile/update_diet_file', authenticateToken, async (req, res) =>
 
 // --- EXERCISE GIFs PROXY (GYMO INTEGRATION) ---
 app.get('/api/exercise_image/:name', authenticateToken, async (req, res) => {
+const EXERCISE_TRANSLATIONS = {
+    'supino reto': 'bench press',
+    'supino inclinado': 'inclined bench press',
+    'agachamento': 'squat',
+    'agachamento livre': 'squat',
+    'levantamento terra': 'deadlift',
+    'rosca direta': 'biceps curl',
+    'triceps polia': 'triceps pushdown',
+    'triceps corda': 'triceps rope pushdown',
+    'puxada frente': 'lat pulldown',
+    'remada cavalinho': 't-bar row',
+    'remada baixa': 'seated row',
+    'elevacao lateral': 'lateral raise',
+    'desenvolvimento': 'shoulder press',
+    'leg press 45': 'leg press',
+    'leg press': 'leg press',
+    'extensora': 'leg extension',
+    'flexora': 'leg curl',
+    'panturrilha': 'calf raise'
+};
+
+const cleanExerciseName = (name) => {
+    if (!name) return "";
+    let clean = name.toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "") // Remove acentos
+        .replace(/[°º]/g, "") // Remove graus
+        .replace(/[^a-z0-9\s]/g, " ") // Troca símbolos por espaço
+        .replace(/\s+/g, " ") // Remove espaços duplos
+        .trim();
+    
+    // Tenta traduzir o nome limpo ou partes dele
+    if (EXERCISE_TRANSLATIONS[clean]) return EXERCISE_TRANSLATIONS[clean];
+    
+    // Fallback: se tiver algo como "leg press 45", tenta pegar só "leg press"
+    for (const key in EXERCISE_TRANSLATIONS) {
+        if (clean.includes(key)) return EXERCISE_TRANSLATIONS[key];
+    }
+    
+    return clean;
+};
+
+// --- EXERCISE GIFs PROXY (GYMO INTEGRATION) ---
+app.get('/api/exercise_image/:name', authenticateToken, async (req, res) => {
     try {
         const { name } = req.params;
+        const cleanedName = cleanExerciseName(name);
+        
         const response = await fetch(
-            `https://exercisedb.p.rapidapi.com/exercises/name/${encodeURIComponent(name.toLowerCase())}?limit=1`,
+            `https://exercisedb.p.rapidapi.com/exercises/name/${encodeURIComponent(cleanedName)}?limit=1`,
             {
                 method: "GET",
                 headers: {
