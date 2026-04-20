@@ -505,18 +505,19 @@ app.post('/api/upload_diet', authenticateToken, async (req, res) => {
         });
         console.log(`[DIET] Blob URL: ${blobInfo.url}`);
         
-        // --- EXTRAÇÃO VIA IA (GEMINI FLASH) ---
+        // --- EXTRAÇÃO VIA IA (OPENAI GPT-4O-MINI) ---
         let dietJson = null;
         try {
-            console.log("[DIET] Iniciando extração com Gemini Flash...");
+            console.log("[DIET] Iniciando extração com OpenAI GPT-4o-mini...");
             const fetchMod = (await import('node-fetch')).default;
             const doFetch = typeof fetch !== 'undefined' ? fetch : fetchMod;
+            const pdfParse = (await import('pdf-parse/lib/pdf-parse.js')).default;
             
-            const prompt = `Você é um nutricionista especialista. Analise o PLANO ALIMENTAR enviado (Imagem ou PDF). 
+            let aiContent = [];
+            let systemPrompt = `Você é um nutricionista especialista. Analise o PLANO ALIMENTAR enviado. 
             Extraia o planeamento e as metas nutricionais.
             MUITO IMPORTANTE: Se o documento não listar os totais, VOCÊ DEVE ESTIMAR somando os alimentos.
-            
-            Retorne ESTRITAMENTE um objeto JSON válido:
+            Retorne ESTRITAMENTE um objeto JSON válido sem markdown:
             { 
               "target_calories": 2500, 
               "target_protein": 180, 
@@ -527,49 +528,60 @@ app.post('/api/upload_diet', authenticateToken, async (req, res) => {
               ] 
             }`;
 
-            const mimeType = isPDF ? 'application/pdf' : 'image/jpeg';
-            const geminiUrl = `https://generativelanguage.googleapis.com/v1/models/gemini-1.5-flash:generateContent?key=${GEMINI_API_KEY}`;
-            
-            const aiRes = await doFetch(geminiUrl, {
+            if (isPDF) {
+                console.log("[DIET] Extraindo texto do PDF...");
+                const pdfData = await pdfParse(buffer);
+                const pdfText = pdfData.text;
+                if (!pdfText || pdfText.trim().length < 10) {
+                    throw new Error("O PDF parece ser uma imagem digitalizada ou está vazio. Por favor, envie uma Foto da dieta em vez do PDF.");
+                }
+                aiContent = [
+                    { type: "text", text: systemPrompt },
+                    { type: "text", text: `CONTEÚDO DO PDF:\n${pdfText}` }
+                ];
+            } else {
+                console.log("[DIET] Usando Visão para Imagem...");
+                aiContent = [
+                    { type: "text", text: systemPrompt },
+                    { type: "image_url", image_url: { url: `data:image/jpeg;base64,${base64}` } }
+                ];
+            }
+
+            const aiRes = await doFetch("https://api.openai.com/v1/chat/completions", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: { 
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${OPENAI_API_KEY}`
+                },
                 body: JSON.stringify({
-                    contents: [{
-                        parts: [
-                            { text: prompt },
-                            { inlineData: { mimeType, data: base64 } }
-                        ]
-                    }],
-                    generationConfig: { responseMimeType: "application/json" }
+                    model: "gpt-4o-mini",
+                    messages: [{ role: "user", content: aiContent }],
+                    response_format: { type: "json_object" }
                 })
             });
 
             const aiBody = await aiRes.text();
-            console.log("[GEMINI DEBUG] Status:", aiRes.status);
+            console.log("[OPENAI DEBUG] Status:", aiRes.status);
             
             let aiData;
             try {
                 aiData = JSON.parse(aiBody);
             } catch (pErr) {
-                console.error("[GEMINI PARSE ERROR]: Resposta não é JSON:", aiBody.substring(0, 500));
-                throw new Error("Resposta da IA inválida (não-JSON). Verifique os logs.");
+                console.error("[OPENAI PARSE ERROR]: Resposta não é JSON:", aiBody.substring(0, 500));
+                throw new Error("Resposta da IA OpenAI inválida.");
             }
             
             if (aiData.error) {
-                console.error("[GEMINI ERROR RESPONSE]:", aiData.error);
-                throw new Error(`Erro Gemini (${aiRes.status}): ${aiData.error.message}`);
+                console.error("[OPENAI ERROR RESPONSE]:", aiData.error);
+                throw new Error(`Erro OpenAI: ${aiData.error.message}`);
             }
 
-            if (aiData.candidates && aiData.candidates[0]) {
-                const text = aiData.candidates[0].content.parts[0].text;
-                console.log("[GEMINI DEBUG] Texto extraído (preview):", text.substring(0, 100) + "...");
-                dietJson = JSON.parse(text);
-            } else {
-                console.error("[GEMINI ERROR]: Nenhuma resposta válida da IA. Body:", aiBody);
-                throw new Error("IA não conseguiu identificar conteúdo de dieta no arquivo.");
-            }
+            const text = aiData.choices[0].message.content;
+            console.log("[OPENAI DEBUG] Texto extraído:", text.substring(0, 100) + "...");
+            dietJson = JSON.parse(text);
+
         } catch (aiErr) {
-            console.error('[GEMINI DIET EXTRACTION ERROR]:', aiErr);
+            console.error('[OPENAI DIET EXTRACTION ERROR]:', aiErr);
             throw aiErr; 
         }
 
