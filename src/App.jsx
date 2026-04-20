@@ -848,10 +848,10 @@ export default function App() {
           <p className="text-slate-400 text-xs mb-4">Escolha um PDF ou Foto da sua dieta para que a IA extraia suas metas.</p>
           <button 
              onClick={() => document.getElementById('dietPdf')?.click()}
-             disabled={isDietUploading}
+             disabled={isImportingDiet}
              className="bg-white/5 border border-white/10 hover:bg-white/10 text-white px-6 py-3 rounded-xl font-bold transition-all inline-flex items-center gap-2"
           >
-            {isDietUploading ? <Loader2 className="animate-spin" size={18}/> : <Upload size={18}/>} 
+            {isImportingDiet ? <Loader2 className="animate-spin" size={18}/> : <Upload size={18}/>} 
             {dietPlan ? 'Substituir Dieta' : 'Enviar Dieta'}
           </button>
         </div>
