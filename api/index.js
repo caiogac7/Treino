@@ -3,6 +3,7 @@ process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'; // Bypass corporate SSL
 
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY || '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';
 const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-key-fitness-app-2026';
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || ''; // Deve ser configurado no Vercel
 
 const express = require('express');
 const cors = require('cors');
@@ -397,62 +398,7 @@ app.post('/api/analyze_routine', authenticateToken, async (req, res) => {
     } catch (e) { console.error('Analyze Routine Error:', e); res.status(500).json({ error: e.message }); }
 });
 
-app.post('/api/analyze_diet', authenticateToken, async (req, res) => {
-    const userId = USER_ID(req);
-    console.log(`[DIET SERVER] Iniciando análise para usuário: ${userId}`);
-    try {
-        const { imageBase64 } = req.body;
-        if (!imageBase64) {
-            console.warn(`[DIET SERVER] Falha: Imagem base64 não recebida.`);
-            return res.status(400).json({ error: "Imagem não recebida" });
-        }
-
-        const systemPrompt = `Você é um nutricionista especialista. Analise o PLANO ALIMENTAR enviado. 
-        Retorne ESTRITAMENTE em JSON VÁLIDO obedecendo esta estrutura:
-        { 
-          "target_calories": 2500, 
-          "target_protein": 180, 
-          "target_carbs": 300, 
-          "target_fat": 70, 
-          "meals": [
-            {"name": "08:00 - Café da Manhã", "details": "4 ovos, 200g arroz, 1 maçã"},
-            {"name": "12:00 - Almoço", "details": "200g frango, 250g batata doce, salada"}
-          ] 
-        }
-        Extraia o máximo de detalhes possível de cada refeição.`;
-        
-        console.log(`[DIET SERVER] Chamando OpenAI Vision...`);
-        const result = await callOpenAIVision(systemPrompt, [imageBase64], "Extraia as informações do plano alimentar detalhadamente.");
-        console.log(`[DIET SERVER] OpenAI respondeu com sucesso.`);
-
-        if (result) {
-            const dietId = `diet_${userId}`;
-            const target_calories = result.target_calories || result.targetCalories || 0;
-            const target_protein = result.target_protein || result.targetProtein || 0;
-            const target_carbs = result.target_carbs || result.targetCarbs || 0;
-            const target_fat = result.target_fat || result.targetFat || 0;
-            const meals_json = JSON.stringify(result.meals || []);
-
-            console.log(`[DIET SERVER] Gravando no banco: ${target_calories}kcal para ${userId}`);
-            await sql`
-                INSERT INTO diet_plan (id, user_id, target_calories, target_protein, target_carbs, target_fat, meals_json, updated_at)
-                VALUES (${dietId}, ${userId}, ${target_calories}, ${target_protein}, ${target_carbs}, ${target_fat}, ${meals_json}, ${Date.now()})
-                ON CONFLICT (user_id) DO UPDATE SET 
-                    target_calories = EXCLUDED.target_calories,
-                    target_protein = EXCLUDED.target_protein,
-                    target_carbs = EXCLUDED.target_carbs,
-                    target_fat = EXCLUDED.target_fat,
-                    meals_json = EXCLUDED.meals_json,
-                    updated_at = EXCLUDED.updated_at`;
-            console.log(`[DIET SERVER] Sincronização SQL completa.`);
-        }
-        
-        res.json(result);
-    } catch (e) { 
-        console.error(`[DIET SERVER ERROR] Usuário ${userId}:`, e); 
-        res.status(500).json({ error: e.message }); 
-    }
-});
+// Redundante: Unificado no /api/upload_diet para evitar multi-uploads
 
 // ==========================================
 // 9. PROGRESS SNAPSHOTS (Vercel Blob)
@@ -530,63 +476,76 @@ app.get('/api/view_blob', authenticateToken, async (req, res) => {
 
 app.post('/api/upload_diet', authenticateToken, async (req, res) => {
     try {
-        const { pdfBase64, imageBase64 } = req.body;
-        const base64 = pdfBase64 || imageBase64;
+        const { fileBase64, imageBase64, pdfBase64, isPDF, fileName } = req.body;
+        const base64 = fileBase64 || imageBase64 || pdfBase64;
+        
         if (!base64) return res.status(400).json({ error: "Arquivo não fornecido" });
         
         const buffer = Buffer.from(base64, 'base64');
-        const filename = `diet-${USER_ID(req)}-${Date.now()}.${pdfBase64 ? 'pdf' : 'jpg'}`;
+        const extension = isPDF ? 'pdf' : 'jpg';
+        const filename = fileName || `diet-${USER_ID(req)}-${Date.now()}.${extension}`;
+        
         const blobInfo = await put(filename, buffer, { access: 'private', token: process.env.BLOB_READ_WRITE_TOKEN });
         
-        // --- EXTRAÇÃO VIA IA (OPENAI) ---
+        // --- EXTRAÇÃO VIA IA (GEMINI FLASH - Suporta PDF nativamente) ---
         let dietJson = null;
         try {
             const fetchMod = (await import('node-fetch')).default;
             const doFetch = typeof fetch !== 'undefined' ? fetch : fetchMod;
             
-            const prompt = `Analise este arquivo de dieta. Extraia o planeamento e resuma as metas nutricionais e refeições. 
-            MUITO IMPORTANTE: Se o documento não listar o total de calorias e macronutrientes do dia inteiro, VOCÊ DEVE CALCULAR UMA ESTIMATIVA somando todos os alimentos sugeridos. NUNCA retorne 0 para os totais numéricos (targetCalories, etc). 
-            Retorne APENAS um objeto JSON válido neste formato: 
-            { "targetCalories": 2500, "targetProtein": 150, "targetCarbs": 300, "targetFat": 70, "meals": [ { "name": "Café da Manhã", "details": "ex: 2 ovos, 1 pão" } ] }`;
+            const prompt = `Você é um nutricionista especialista. Analise o PLANO ALIMENTAR enviado (Imagem ou PDF). 
+            Extraia o planeamento e as metas nutricionais.
+            MUITO IMPORTANTE: Se o documento não listar os totais, VOCÊ DEVE ESTIMAR somando os alimentos.
+            
+            Retorne ESTRITAMENTE um objeto JSON válido:
+            { 
+              "target_calories": 2500, 
+              "target_protein": 180, 
+              "target_carbs": 300, 
+              "target_fat": 70, 
+              "meals": [
+                {"name": "Café da Manhã", "details": "4 ovos, 200g arroz"}
+              ] 
+            }`;
 
-            const aiRes = await doFetch("https://api.openai.com/v1/chat/completions", {
+            const mimeType = isPDF ? 'application/pdf' : 'image/jpeg';
+            const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${GEMINI_API_KEY}`;
+            
+            const aiRes = await doFetch(geminiUrl, {
                 method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "Authorization": `Bearer ${OPENAI_API_KEY}`
-                },
+                headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                    model: "gpt-4o",
-                    messages: [
-                        {
-                            role: "user",
-                            content: [
-                                { type: "text", text: prompt },
-                                { type: "image_url", image_url: { url: `data:image/jpeg;base64,${base64}` } }
-                            ]
-                        }
-                    ],
-                    response_format: { type: "json_object" }
+                    contents: [{
+                        parts: [
+                            { text: prompt },
+                            { inlineData: { mimeType, data: base64 } }
+                        ]
+                    }],
+                    generationConfig: { responseMimeType: "application/json" }
                 })
             });
 
             const aiData = await aiRes.json();
-            if (aiData.choices && aiData.choices[0]) {
-                dietJson = JSON.parse(aiData.choices[0].message.content);
+            console.log("[GEMINI DEBUG] Resposta recebida");
+            
+            if (aiData.candidates && aiData.candidates[0]) {
+                const text = aiData.candidates[0].content.parts[0].text;
+                dietJson = JSON.parse(text);
             }
         } catch (aiErr) {
-            console.error('[AI DIET EXTRACTION ERROR]:', aiErr);
+            console.error('[GEMINI DIET EXTRACTION ERROR]:', aiErr);
         }
 
         if (dietJson) {
             const userId = USER_ID(req);
             const dietId = `diet_${userId}`;
-            const target_calories = dietJson.targetCalories || dietJson.target_calories || 0;
-            const target_protein = dietJson.targetProtein || dietJson.target_protein || 0;
-            const target_carbs = dietJson.targetCarbs || dietJson.target_carbs || 0;
-            const target_fat = dietJson.targetFat || dietJson.target_fat || 0;
+            const target_calories = Number(dietJson.target_calories || dietJson.targetCalories || 0);
+            const target_protein = Number(dietJson.target_protein || dietJson.targetProtein || 0);
+            const target_carbs = Number(dietJson.target_carbs || dietJson.targetCarbs || 0);
+            const target_fat = Number(dietJson.target_fat || dietJson.targetFat || 0);
             const meals_json = JSON.stringify(dietJson.meals || []);
 
+            console.log(`[DIET SERVER] Gravando diet_plan: ${target_calories}kcal`);
             await sql`
                 INSERT INTO diet_plan (id, user_id, target_calories, target_protein, target_carbs, target_fat, meals_json, updated_at)
                 VALUES (${dietId}, ${userId}, ${target_calories}, ${target_protein}, ${target_carbs}, ${target_fat}, ${meals_json}, ${Date.now()})
@@ -597,7 +556,8 @@ app.post('/api/upload_diet', authenticateToken, async (req, res) => {
                     target_fat = EXCLUDED.target_fat,
                     meals_json = EXCLUDED.meals_json,
                     updated_at = EXCLUDED.updated_at`;
-            console.log(`[DIET SYNC] diet_plan atualizada para ${userId}`);
+            
+            // Garantir que daily_stats também tenha a meta ou sincronize se necessário
         }
 
         await sql`UPDATE user_profiles SET diet_pdf_url = ${blobInfo.url}, diet_json = ${dietJson ? JSON.stringify(dietJson) : null} WHERE user_id = ${USER_ID(req)}`;

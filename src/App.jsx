@@ -483,35 +483,39 @@ export default function App() {
   const deleteProgress = async (id) => { await apiDelete(`/progress_snapshots/${id}`); fetchData(); };
 
   const handleDietUpload = async (e) => {
-    const f = e.target.files[0]; if (!f) return; 
-    if (f.size > 20 * 1024 * 1024) { showToast('Arquivo muito grande (max 20MB)', 'error'); return; }
+    const f = e.target.files?.[0];
+    if (!f) return;
     
-    setIsImportingDiet(true); 
-    console.log("[DIET CLIENT] Iniciando upload para arquivo:", f.name);
-    showToast("Upload e análise iniciados...", "info");
+    setIsImportingDiet(true);
+    showToast("Analisando Dieta (isso pode levar uns segundos)...", "info");
+    
     try {
-      const reader = new FileReader();
-      const b64WithHeader = await new Promise((resolve) => { 
-        reader.onload = () => resolve(reader.result); 
-        reader.readAsDataURL(f); 
-      });
-      const imageBase64 = b64WithHeader.split(',')[1];
-      console.log("[DIET CLIENT] Base64 gerado. Tamanho:", imageBase64.length);
+      const isPDF = f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
+      let fileBase64 = '';
       
-      console.log("[DIET CLIENT] Enviando arquivo original para armazenamento...");
-      const uploadRes = await apiPost('/profile/update_diet_file', { 
-        imageBase64, 
+      if (isPDF) {
+        console.log("[DIET CLIENT] Gerando Base64 para PDF...");
+        fileBase64 = await new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result.split(',')[1]);
+          reader.readAsDataURL(f);
+        });
+      } else {
+        console.log("[DIET CLIENT] Comprimindo imagem...");
+        fileBase64 = await compressImage(f, 1500, 0.7); 
+      }
+      
+      console.log("[DIET CLIENT] Enviando para processamento (Gemini)...");
+      const res = await apiPost('/upload_diet', { 
+        fileBase64, 
+        isPDF,
         fileName: f.name 
       });
-      console.log("[DIET CLIENT] Resposta storage:", uploadRes.status);
       
-      console.log("[DIET CLIENT] Iniciando análise por IA...");
-      const res = await apiPost('/analyze_diet', { imageBase64 });
-      console.log("[DIET CLIENT] Resposta IA status:", res.status);
+      console.log("[DIET CLIENT] Resposta servidor status:", res.status);
+      const data = await res.json();
       
-      const md = await res.json();
-      console.log("[DIET CLIENT] Dados extraídos da IA:", md);
-      if (md.error) throw new Error(md.error);
+      if (data.error) throw new Error(data.error);
       
       showToast("Dieta extraída e salva com sucesso!"); 
       console.log("[DIET CLIENT] Sucesso! Sincronizando dashboard...");
@@ -521,7 +525,8 @@ export default function App() {
       console.error("[DIET CLIENT ERROR]:", err);
       showToast(err.message || "Erro ao processar dieta.", "error"); 
     }
-    setIsImportingDiet(false); if (dietInputRef.current) dietInputRef.current.value = "";
+    setIsImportingDiet(false);
+    if (dietInputRef.current) dietInputRef.current.value = "";
   };
 
   // --- Variáveis Computadas Diárias ---
