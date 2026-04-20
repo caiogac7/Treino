@@ -334,6 +334,39 @@ export default function App() {
       updateStats({ streak: newStreak, lastWorkoutDate: today });
     }
     showToast("Série guardada!"); fetchData();
+    setCurrentView('workout_day');
+  };
+
+  const [isUpdatingProfile, setIsUpdatingProfile] = useState(false);
+  const handleUpdateProfile = async (updates) => {
+    setIsUpdatingProfile(true);
+    try {
+      if (updates.photo) {
+        updates.profilePictureBase64 = await compressImage(updates.photo, 400, 0.7);
+        delete updates.photo;
+      }
+      await apiPost('/profile/update', updates);
+      showToast("Perfil atualizado!");
+      fetchProfile();
+    } catch (err) { showToast("Erro ao atualizar", "error"); }
+    setIsUpdatingProfile(false);
+  };
+
+  const handleChangePassword = async (newPassword) => {
+    try {
+      await apiPost('/profile/change_password', { newPassword });
+      showToast("Senha alterada com sucesso!");
+    } catch (err) { showToast("Erro ao mudar senha", "error"); }
+  };
+
+  const handleResetAccount = async () => {
+    if (!confirm("Tem certeza? Isso apagará TODO o seu histórico de treinos, dieta e fotos. Esta ação é irreversível!")) return;
+    try {
+      await apiPost('/profile/reset', {});
+      showToast("Sua conta foi zerada.", "info");
+      fetchData();
+      setCurrentView('dashboard');
+    } catch (err) { showToast("Erro ao resetar", "error"); }
   };
 
   const handleCalculateMeal = async (e) => {
@@ -455,16 +488,46 @@ export default function App() {
 
   const handleDietUpload = async (e) => {
     const f = e.target.files[0]; if (!f) return; 
-    if (f.size > 20 * 1024 * 1024) { showToast('Imagem muito grande', 'error'); return; }
-    setIsImportingDiet(true); showToast("Extraindo via OpenAI...", "info");
+    if (f.size > 20 * 1024 * 1024) { showToast('Arquivo muito grande (max 20MB)', 'error'); return; }
+    
+    setIsImportingDiet(true); showToast("Upload e análise iniciados...", "info");
     try {
-      const b64 = await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result.split(',')[1]); r.readAsDataURL(f); });
-      const res = await apiPost('/analyze_diet', { imageBase64: b64 });
+      // 1. Upload do Arquivo Original para o Blob
+      const reader = new FileReader();
+      const b64WithHeader = await new Promise((resolve) => { 
+        reader.onload = () => resolve(reader.result); 
+        reader.readAsDataURL(f); 
+      });
+      const imageBase64 = b64WithHeader.split(',')[1];
+      
+      // Salvamos o PDF/Foto no perfil do usuário
+      const uploadRes = await apiPost('/profile/update_diet_file', { 
+        imageBase64, 
+        fileName: f.name 
+      });
+      const { diet_pdf_url } = await uploadRes.json();
+      
+      // 2. Análise da IA
+      const res = await apiPost('/analyze_diet', { imageBase64 });
       const md = await res.json();
       if (md.error) throw new Error(md.error);
-      await apiPost('/diet_plan', { target_calories: md.target_calories||md.targetCalories, target_protein: md.target_protein||md.targetProtein, target_carbs: md.target_carbs||md.targetCarbs, target_fat: md.target_fat||md.targetFat, meals_json: md.meals, updated_at: Date.now() });
-      showToast("Dieta analisada com sucesso!"); fetchData();
-    } catch(err) { showToast(err.message || "Erro ao ler dieta, envie uma FOTO válida.", "error"); console.error(err); }
+      
+      // 3. Salvar no Plano de Dieta Principal (Dashboard)
+      await apiPost('/diet_plan', { 
+        target_calories: md.target_calories || md.targetCalories, 
+        target_protein: md.target_protein || md.targetProtein, 
+        target_carbs: md.target_carbs || md.targetCarbs, 
+        target_fat: md.target_fat || md.targetFat, 
+        meals_json: md.meals, 
+        updated_at: Date.now() 
+      });
+      
+      showToast("Dieta extraída e salva com sucesso!"); 
+      fetchData(); fetchProfile();
+    } catch(err) { 
+      showToast(err.message || "Erro ao processar dieta.", "error"); 
+      console.error(err); 
+    }
     setIsImportingDiet(false); if (dietInputRef.current) dietInputRef.current.value = "";
   };
 
@@ -482,25 +545,34 @@ export default function App() {
   const uniqueDaysThisMonth = new Set(logsThisMonth.map(log => log.date)).size;
   const caloriesBurned = totalSetsToday * 15;
 
-  // --- HEADER DINÂMICO ---
   const renderHeader = () => {
     if (['dashboard', 'routines', 'diet', 'journey_list', 'progress_tab', 'nutritionist_dashboard'].includes(currentView)) {
       return (
         <div className="bg-slate-950/80 backdrop-blur-3xl sticky top-0 z-40 border-b border-white/5">
-          <div className="max-w-md mx-auto pt-8 pb-5 px-6 flex justify-between items-center">
-            <div className="relative flex items-center gap-3">
-              <h1 className="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 relative md:text-4xl">
-                {currentView === 'dashboard' && (patientMode ? `Paciente: ${patientMode.name.split(' ')[0]}` : 'Visão Geral')}
-                {currentView === 'routines' && 'Treinos'}
-                {currentView === 'diet' && 'Nutrição'}
-                {currentView === 'journey_list' && 'Minhas Metas'}
-                {currentView === 'progress_tab' && 'Evolução'}
-                {currentView === 'nutritionist_dashboard' && 'Meus Alunos'}
-              </h1>
-              <button onClick={handleLogout} className="text-[9px] font-black uppercase tracking-widest text-red-500 bg-red-500/10 border border-red-500/20 px-2.5 py-1.5 rounded-lg hover:bg-red-500/20">Sair</button>
+          <div className="max-w-md mx-auto pt-8 pb-5 px-6 flex justify-between items-center gap-4">
+            <div className="flex-1 overflow-hidden">
+                <h1 className="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 truncate md:text-4xl">
+                  {currentView === 'dashboard' && (patientMode ? `Paciente: ${patientMode.name.split(' ')[0]}` : 'Visão Geral')}
+                  {currentView === 'routines' && 'Treinos'}
+                  {currentView === 'diet' && 'Nutrição'}
+                  {currentView === 'journey_list' && 'Minhas Metas'}
+                  {currentView === 'progress_tab' && 'Evolução'}
+                  {currentView === 'nutritionist_dashboard' && 'Meus Alunos'}
+                  {currentView === 'profile' && 'Meu Perfil'}
+                </h1>
+            </div>
+            <button 
+              onClick={() => setCurrentView('profile')}
+              className="w-12 h-12 rounded-2xl border-2 border-emerald-500/30 overflow-hidden bg-slate-900 flex items-center justify-center hover:border-emerald-400 transition-all shadow-[0_0_15px_rgba(16,185,129,0.1)] active:scale-90 shrink-0"
+            >
+              {userProfile.profile_picture_url ? (
+                <img src={`${API_URL}/view_blob?url=${encodeURIComponent(userProfile.profile_picture_url)}&token=${user.token}`} className="w-full h-full object-cover" />
+              ) : (
+                <User className="text-emerald-400" size={24} />
+              )}
+            </button>
           </div>
         </div>
-      </div>
       );
     }
     return (
@@ -511,12 +583,13 @@ export default function App() {
             if (currentView === 'exercise_detail') setCurrentView('workout_day');
             if (currentView === 'journey_detail') setCurrentView('journey_list');
             if (currentView === 'add_patient') setCurrentView('nutritionist_dashboard');
+            if (currentView === 'profile') setCurrentView('dashboard');
           }} className="flex items-center gap-2 glass-button text-slate-300 px-4 py-2.5 rounded-2xl transition-all hover:text-white active:scale-95 font-semibold">
             <ArrowLeft size={20} /> Voltar
           </button>
           <div className="flex-1 overflow-hidden pr-4">
             <h2 className="text-white font-black truncate text-xl uppercase tracking-wider">
-              {currentView === 'workout_day' ? selectedRoutine?.name : currentView === 'journey_detail' ? selectedJourney?.name : selectedExercise?.name}
+              {currentView === 'workout_day' ? selectedRoutine?.name : currentView === 'journey_detail' ? selectedJourney?.name : currentView === 'profile' ? 'Meu Perfil' : selectedExercise?.name}
             </h2>
           </div>
         </div>
@@ -720,7 +793,7 @@ export default function App() {
   };
 
   const renderDiet = () => {
-    const dietPlan = userProfile.diet_json ? (typeof userProfile.diet_json === 'string' ? JSON.parse(userProfile.diet_json) : userProfile.diet_json) : null;
+    // Usamos o estado global dietPlan preenchido pelo fetchData
 
     return (
     <div className="space-y-6 pb-20">
@@ -1047,6 +1120,148 @@ export default function App() {
     </div>
   );
 
+  const renderProfile = () => {
+    const [editName, setEditName] = useState(userProfile.name || '');
+    const [editPhone, setEditPhone] = useState(userProfile.phone || '');
+    const [newPass, setNewPass] = useState('');
+
+    return (
+      <div className="space-y-6 pb-20 animate-in slide-in-from-right-8 duration-500">
+        {/* AVATAR UPLOAD */}
+        <div className="flex flex-col items-center gap-4 py-6">
+          <div className="relative group">
+            <div className="w-32 h-32 rounded-[2.5rem] border-4 border-emerald-500/20 overflow-hidden bg-slate-900 shadow-2xl relative">
+              {userProfile.profile_picture_url ? (
+                <img src={`${API_URL}/view_blob?url=${encodeURIComponent(userProfile.profile_picture_url)}&token=${user.token}`} className="w-full h-full object-cover" />
+              ) : (
+                <User className="w-full h-full p-8 text-slate-700" />
+              )}
+              {isUpdatingProfile && (
+                <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center">
+                  <Loader2 className="animate-spin text-emerald-400" size={32} />
+                </div>
+              )}
+            </div>
+            <button 
+              onClick={() => {
+                const input = document.createElement('input');
+                input.type = 'file';
+                input.accept = 'image/*';
+                input.onchange = (e) => {
+                  const file = e.target.files[0];
+                  if (file) handleUpdateProfile({ photo: file });
+                };
+                input.click();
+              }}
+              className="absolute -bottom-2 -right-2 bg-emerald-500 text-white p-3 rounded-2xl shadow-xl hover:scale-110 active:scale-95 transition-all"
+            >
+              <Camera size={20} />
+            </button>
+          </div>
+          <div className="text-center">
+            <h3 className="text-white font-black text-xl">{userProfile.name}</h3>
+            <p className="text-xs font-bold text-slate-500 uppercase tracking-widest">{userProfile.role === 'nutritionist' ? 'Nutricionista' : 'Atleta'}</p>
+          </div>
+        </div>
+
+        {/* BASIC INFO */}
+        <div className="glass-pane rounded-[2rem] p-6 space-y-5 border border-white/5">
+          <div className="space-y-4">
+            <div>
+              <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2 block px-1">Nome de Exibição</label>
+              <div className="relative">
+                <input 
+                  type="text" 
+                  value={editName} 
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="w-full bg-slate-950/50 border border-white/10 rounded-2xl py-3.5 px-12 text-white font-bold outline-none focus:border-emerald-500/50 transition-all"
+                />
+                <User className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-600" size={18} />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2 block px-1">WhatsApp / Telefone</label>
+              <div className="relative">
+                <input 
+                  type="text" 
+                  placeholder="(00) 00000-0000"
+                  value={editPhone} 
+                  onChange={(e) => setEditPhone(e.target.value)}
+                  className="w-full bg-slate-950/50 border border-white/10 rounded-2xl py-3.5 px-12 text-white font-bold outline-none focus:border-emerald-500/50 transition-all"
+                />
+                <Phone className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-600" size={18} />
+              </div>
+            </div>
+
+            <button 
+              onClick={() => handleUpdateProfile({ name: editName, phone: editPhone })}
+              disabled={isUpdatingProfile || (editName === userProfile.name && editPhone === userProfile.phone)}
+              className="w-full bg-emerald-500 hover:bg-emerald-400 text-white py-4 rounded-2xl font-black uppercase tracking-widest text-xs transition-all shadow-[0_0_20px_rgba(16,185,129,0.2)] active:scale-95 disabled:opacity-30 disabled:shadow-none"
+            >
+              Salvar Alterações
+            </button>
+          </div>
+        </div>
+
+        {/* SECURITY */}
+        <div className="glass-pane rounded-[2rem] p-6 space-y-5 border border-white/5">
+          <h4 className="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2"><Lock size={14} className="text-indigo-400" /> Segurança</h4>
+          <div className="space-y-4">
+            <div className="relative">
+              <input 
+                type="password" 
+                placeholder="Nova Senha"
+                value={newPass}
+                onChange={(e) => setNewPass(e.target.value)}
+                className="w-full bg-slate-950/50 border border-white/10 rounded-2xl py-3.5 px-12 text-white font-bold outline-none focus:border-indigo-500/50 transition-all"
+              />
+              <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-600" size={18} />
+            </div>
+            <button 
+              onClick={() => { handleChangePassword(newPass); setNewPass(''); }}
+              disabled={!newPass || newPass.length < 6}
+              className="w-full bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 py-4 rounded-2xl font-black uppercase tracking-widest text-xs transition-all hover:bg-indigo-500/30 active:scale-95 disabled:opacity-30"
+            >
+              Alterar Senha
+            </button>
+          </div>
+        </div>
+
+        {/* ACTIONS */}
+        <div className="space-y-3 px-2">
+          <button 
+            onClick={handleLogout}
+            className="w-full flex items-center justify-between p-5 bg-white/5 border border-white/5 rounded-[1.5rem] hover:bg-red-500/5 hover:border-red-500/20 transition-all group"
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 bg-red-500/10 rounded-xl text-red-500 group-hover:scale-110 transition-transform"><X size={20} /></div>
+              <div className="text-left">
+                <p className="text-white font-bold">Sair da Conta</p>
+                <p className="text-[10px] text-slate-500 font-bold uppercase tracking-tighter">Encerrar sessão atual</p>
+              </div>
+            </div>
+            <ChevronRight size={18} className="text-slate-600 group-hover:text-red-400" />
+          </button>
+
+          <button 
+            onClick={handleResetAccount}
+            className="w-full flex items-center justify-between p-5 bg-rose-500/5 border border-rose-500/10 rounded-[1.5rem] hover:bg-rose-500/10 transition-all group"
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 bg-rose-500/20 rounded-xl text-rose-500"><RefreshCw size={20} /></div>
+              <div className="text-left">
+                <p className="text-rose-400 font-bold">Resetar Dados</p>
+                <p className="text-[10px] text-rose-500 font-bold uppercase tracking-tighter leading-none">Limpar histórico e metas</p>
+              </div>
+            </div>
+            <AlertTriangle size={18} className="text-rose-500/50" />
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   if (loading) return <div className="h-[100dvh] w-full bg-slate-950 flex items-center justify-center"><Loader2 className="w-12 h-12 animate-spin text-emerald-500 drop-shadow-xl" /></div>;
   if (!user || (!user.token && !localStorage.getItem('@treino-dieta-token'))) return <LoginScreen onLogin={u => setUser(u)} />;
 
@@ -1068,6 +1283,7 @@ export default function App() {
           {currentView === 'diet' && renderDiet()}
           {currentView === 'journey_list' && renderJourneyList()}
           {currentView === 'journey_detail' && renderJourneyDetail()}
+          {currentView === 'profile' && renderProfile()}
         </div>
       </div>
 
