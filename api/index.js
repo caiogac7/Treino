@@ -498,7 +498,11 @@ app.post('/api/upload_diet', authenticateToken, async (req, res) => {
         const filename = fileName || `diet-${USER_ID(req)}-${Date.now()}.${extension}`;
         
         console.log(`[DIET] Enviando para Vercel Blob: ${filename}...`);
-        const blobInfo = await put(filename, buffer, { access: 'private', token: process.env.BLOB_READ_WRITE_TOKEN });
+        const blobInfo = await put(filename, buffer, { 
+            access: 'private', 
+            addRandomSuffix: true,
+            token: process.env.BLOB_READ_WRITE_TOKEN 
+        });
         console.log(`[DIET] Blob URL: ${blobInfo.url}`);
         
         // --- EXTRAÇÃO VIA IA (GEMINI FLASH) ---
