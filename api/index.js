@@ -21,7 +21,8 @@ const PORT = process.env.PORT || 3001;
 // AUTO-FIX DATABASE TABLES
 (async () => {
     try {
-        await sql`CREATE TABLE IF NOT EXISTS user_profiles (user_id text REFERENCES users(id) ON DELETE CASCADE, role text, nutritionist_id text REFERENCES users(id), PRIMARY KEY(user_id))`;
+        await sql`CREATE TABLE IF NOT EXISTS user_profiles (user_id text REFERENCES users(id) ON DELETE CASCADE, role text, nutritionist_id text REFERENCES users(id), PRIMARY KEY(user_id), diet_pdf_url text)`;
+        await sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS diet_pdf_url text`;
         await sql`CREATE TABLE IF NOT EXISTS progress_snapshots (id text PRIMARY KEY, user_id text REFERENCES users(id) ON DELETE CASCADE, photo_url text, weight real, date text, notes text, created_at bigint, photos_json text)`;
         
         // MIGRATION: Se photos_json estiver nulo mas photo_url existir, popula o json.
@@ -441,7 +442,6 @@ app.get('/api/view_blob', authenticateToken, async (req, res) => {
         const { url } = req.query;
         if (!url) return res.status(400).send("URL missing");
         
-        // Faz o fetch do blob privado usando o token do servidor
         const fetchMod = (await import('node-fetch')).default;
         const doFetch = typeof fetch !== 'undefined' ? fetch : fetchMod;
 
@@ -451,13 +451,40 @@ app.get('/api/view_blob', authenticateToken, async (req, res) => {
         
         if (!blobRes.ok) throw new Error(`Falha ao buscar blob: ${blobRes.status}`);
         
-        res.setHeader('Content-Type', blobRes.headers.get('content-type') || 'image/jpeg');
+        res.setHeader('Content-Type', blobRes.headers.get('content-type') || 'application/octet-stream');
         const buffer = await blobRes.arrayBuffer();
         res.send(Buffer.from(buffer));
     } catch (e) { 
         console.error('[PROXY ERROR]:', e);
         res.status(500).send(e.message); 
     }
+});
+
+app.post('/api/upload_diet', authenticateToken, async (req, res) => {
+    try {
+        const { pdfBase64 } = req.body;
+        if (!pdfBase64) return res.status(400).json({ error: "Arquivo PDF não fornecido" });
+        
+        const buffer = Buffer.from(pdfBase64, 'base64');
+        const filename = `diet-${USER_ID(req)}-${Date.now()}.pdf`;
+        
+        const blobInfo = await put(filename, buffer, { access: 'private', token: process.env.BLOB_READ_WRITE_TOKEN });
+        
+        await sql`UPDATE user_profiles SET diet_pdf_url = ${blobInfo.url} WHERE user_id = ${USER_ID(req)}`;
+        
+        console.log(`[DIET] PDF enviado para ${USER_ID(req)}: ${blobInfo.url}`);
+        res.json({ url: blobInfo.url });
+    } catch (e) {
+        console.error('[DIET ERROR]:', e);
+        res.status(500).json({ error: e.message });
+    }
+});
+
+app.get('/api/profile', authenticateToken, async (req, res) => {
+    try {
+        const profile = await sql`SELECT * FROM user_profiles WHERE user_id = ${USER_ID(req)}`;
+        res.json(profile[0] || {});
+    } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 module.exports = app;

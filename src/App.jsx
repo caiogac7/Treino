@@ -135,6 +135,7 @@ export default function App() {
   const [progressUploadFiles, setProgressUploadFiles] = useState([]);
   const [newProgressNotes, setNewProgressNotes] = useState('');
   const [newProgressWeight, setNewProgressWeight] = useState('');
+  const [userProfile, setUserProfile] = useState({});
 
   // --- JORNADA (MÚLTIPLAS METAS) STATES ---
   const [journeys, setJourneys] = useState([]);
@@ -208,7 +209,10 @@ export default function App() {
     if (tk) {
       setUser({ token: tk, role: rol });
       if (rol === 'nutritionist') setCurrentView('nutritionist_dashboard');
-      fetchData().then(() => setLoading(false));
+      fetchData().then(() => {
+        setLoading(false);
+        fetchProfile();
+      });
     } else {
       setLoading(false);
     }
@@ -416,6 +420,27 @@ export default function App() {
     }
     setIsPhotoUploading(false);
   };
+  const [isDietUploading, setIsDietUploading] = useState(false);
+  const handleUploadDiet = async (e) => {
+    const file = e.target.files[0];
+    if (!file || !user) return;
+    setIsDietUploading(true);
+    try {
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = async () => {
+        const base64 = reader.result.split(',')[1];
+        await apiPost('/api/upload_diet', { pdfBase64: base64 });
+        showToast('Dieta atualizada!', 'success');
+        fetchProfile();
+      };
+    } catch(err) { 
+      showToast('Erro no Upload do PDF', 'error'); 
+      console.error(err);
+    }
+    setIsDietUploading(false);
+  };
+
   const deleteProgress = async (id) => { await apiDelete(`/progress_snapshots/${id}`); fetchData(); };
 
   const handleDietUpload = async (e) => {
@@ -685,40 +710,59 @@ export default function App() {
   };
 
   const renderDiet = () => (
-    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-10">
-      {dietPlan && (
-        <div className="bg-gradient-to-br from-rose-950/40 via-orange-950/20 to-slate-950 border border-rose-500/20 rounded-[2rem] p-7 shadow-2xl relative overflow-hidden group">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-rose-500/10 rounded-full blur-3xl -mr-10 -mt-10"></div>
-          <h3 className="text-rose-400 font-bold mb-2 text-xs uppercase tracking-widest flex items-center gap-2 relative z-10"><Apple size={14}/> Dieta Ativa</h3>
-          <p className="text-white text-3xl font-black mb-6 relative z-10">{dietPlan.targetCalories || 2000} <span className="text-base font-semibold text-rose-200">kcal alvo</span></p>
-          <div className="space-y-3 relative z-10">
-            {dietPlan.meals?.map((meal, idx) => (
-              <div key={idx} className="bg-slate-950/40 p-4 rounded-xl border border-white/5">
-                <h4 className="text-sm font-black text-rose-300">{meal.name}</h4>
-                <p className="text-xs text-slate-300 mt-1 leading-relaxed">{meal.details}</p>
-              </div>
-            ))}
-          </div>
+    <div className="space-y-6 pb-20">
+      <div className="glass-pane rounded-[2rem] p-6 shadow-2xl relative overflow-hidden">
+        <div className="flex justify-between items-center mb-6">
+          <h3 className="font-black text-white flex items-center gap-2 text-sm uppercase tracking-widest text-slate-400">
+            <FileText size={18} className="text-emerald-400"/> Minha Dieta (PDF)
+          </h3>
+          {userProfile.diet_pdf_url && (
+            <button 
+              onClick={() => window.open(`${API_URL}/view_blob?url=${encodeURIComponent(userProfile.diet_pdf_url)}&token=${user.token}`, '_blank')}
+              className="bg-emerald-500/20 text-emerald-400 px-4 py-2 rounded-xl text-xs font-black uppercase hover:bg-emerald-500/30 transition-all flex items-center gap-2"
+            >
+              <Eye size={14}/> Abrir Dieta
+            </button>
+          )}
         </div>
-      )}
+        
+        <div className="bg-slate-950/50 border border-dashed border-white/10 rounded-2xl p-6 text-center">
+          <input type="file" accept="application/pdf" className="hidden" id="dietPdf" onChange={handleUploadDiet} />
+          <p className="text-slate-400 text-xs mb-4">Mantenha sua dieta atualizada em formato PDF para consulta rápida.</p>
+          <button 
+             onClick={() => document.getElementById('dietPdf')?.click()}
+             disabled={isDietUploading}
+             className="bg-white/5 border border-white/10 hover:bg-white/10 text-white px-6 py-3 rounded-xl font-bold transition-all inline-flex items-center gap-2"
+          >
+            {isDietUploading ? <Loader2 className="animate-spin" size={18}/> : <Upload size={18}/>} 
+            {userProfile.diet_pdf_url ? 'Substituir PDF' : 'Enviar Dieta PDF'}
+          </button>
+        </div>
+      </div>
 
       <div className="glass-pane rounded-[2rem] p-6 shadow-2xl relative">
-        <h3 className="font-black text-white mb-5 flex items-center gap-3 text-sm uppercase tracking-widest text-slate-400"><span className="bg-rose-500/20 text-rose-400 p-2 rounded-xl"><UtensilsCrossed size={18}/></span> Diário de I.A</h3>
-        <form onSubmit={handleCalculateMeal}>
-          <div className="relative flex flex-col bg-slate-950/50 border border-white/10 rounded-3xl overflow-hidden shadow-inner focus-within:border-rose-400">
-            <textarea value={mealText} onChange={(e) => setMealText(e.target.value)} placeholder="O que você comeu? Descreva ou tire foto..." className="w-full bg-transparent p-5 text-white text-base focus:outline-none min-h-[120px] resize-none" />
-            <div className="flex items-center justify-between p-3 bg-white/5 border-t border-white/5 backdrop-blur-xl">
-              <input type="file" accept="image/*" className="hidden" ref={mealImageRef} onChange={(e) => { if (e.target.files[0]) setMealFile(e.target.files[0]) }} />
-              <button type="button" onClick={() => mealImageRef.current?.click()} className="flex items-center gap-2 px-4 py-2 text-sm text-slate-300 bg-white/5 hover:bg-white/10 rounded-xl transition-colors font-semibold">
-                <Camera size={18} className={mealFile ? "text-emerald-400" : "text-slate-400"} /> 
-                {mealFile ? 'Foto Pronta' : 'Tirar Foto'}
-              </button>
-              <button type="submit" disabled={isCalculatingMeal || (!mealText.trim() && !mealFile)} className="flex items-center gap-2 px-6 py-2.5 text-sm font-black bg-gradient-to-r from-rose-500 to-orange-500 text-white rounded-xl disabled:opacity-30">
-                {isCalculatingMeal ? <Loader2 className="animate-spin" size={18}/> : <><Send size={18} /> Calcular</>}
-              </button>
-            </div>
+        <h3 className="font-black text-white mb-5 flex items-center gap-3 text-sm uppercase tracking-widest text-slate-400"><Calculator size={18} className="text-emerald-400"/> Diário de I.A</h3>
+        <div className="bg-slate-950/80 border border-white/10 rounded-[1.5rem] p-5">
+          <textarea 
+            placeholder="O que você comeu? Descreva ou tire foto..."
+            className="w-full bg-transparent border-none text-slate-200 placeholder-slate-600 outline-none resize-none min-h-[120px]"
+            value={mealText}
+            onChange={(e) => setMealText(e.target.value)}
+          />
+          <div className="flex justify-between items-center mt-4">
+            <button type="button" onClick={() => mealImageRef.current?.click()} className="flex items-center gap-2 bg-white/5 hover:bg-white/10 px-4 py-2 rounded-xl text-slate-300 text-sm font-bold transition-all">
+              <Camera size={18} className={mealFile ? "text-emerald-400" : "text-slate-400"} /> 
+              {mealFile ? 'Foto Pronta' : 'Tirar Foto'}
+            </button>
+            <button 
+              onClick={handleCalculateMeal}
+              disabled={isCalculatingMeal || (!mealText.trim() && !mealFile)}
+              className="bg-gradient-to-r from-rose-500 to-orange-500 px-6 py-2 rounded-xl text-white font-black text-sm uppercase tracking-widest hover:scale-105 active:scale-95 transition-all disabled:opacity-50 flex items-center gap-2"
+            >
+              {isCalculatingMeal ? <Loader2 className="animate-spin" size={18}/> : <><Send size={18} /> Calcular</>}
+            </button>
           </div>
-        </form>
+        </div>
       </div>
 
       {todaysFoodLogs.length > 0 && (
