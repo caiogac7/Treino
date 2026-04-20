@@ -63,14 +63,17 @@ const calculateDaysSober = (startDateTs, nowTs) => {
   return diffDays > 0 ? diffDays : 0;
 };
 
-const findGifForExercise = (exerciseName) => {
+const findGifForExercise = (exerciseName, cachedGifs = {}) => {
   const normalize = (str) => str.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
   const searchName = normalize(exerciseName);
+  
+  if (cachedGifs[exerciseName]) return cachedGifs[exerciseName];
+
   for (const key in exerciseDatabase) {
     const dbName = normalize(exerciseDatabase[key].name);
     if (searchName.includes(dbName) || dbName.includes(searchName)) return exerciseDatabase[key].gif;
   }
-  return 'https://placehold.co/600x400/1e293b/475569?text=Sem+GIF';
+  return 'https://placehold.co/600x400/1e293b/475569?text=Carregando+GIF...';
 };
 
 // --- UI Components ---
@@ -119,6 +122,7 @@ export default function App() {
   const [mealText, setMealText] = useState('');
   const [mealFile, setMealFile] = useState(null);
   const [mealPreview, setMealPreview] = useState(null);
+  const [exerciseGifs, setExerciseGifs] = useState({}); // { 'Supino Reto': 'url' }
   
   // Refs
   const fileInputRef = useRef(null);
@@ -239,6 +243,28 @@ export default function App() {
       setLoading(false);
     }
   }, [user?.token]);
+  
+  // --- BUSCAR GIF DE EXERCÍCIO (INTEGRAÇÃO GYMO) ---
+  useEffect(() => {
+    if (selectedExercise && !exerciseGifs[selectedExercise.name]) {
+      const fetchGif = async () => {
+        try {
+          const res = await fetch(`${API_URL}/exercise_image/${encodeURIComponent(selectedExercise.name)}`, {
+            headers: apiHeaders()
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.gifUrl) {
+              setExerciseGifs(prev => ({ ...prev, [selectedExercise.name]: data.gifUrl }));
+            }
+          }
+        } catch (e) {
+          console.error("Erro ao buscar GIF do Gymo:", e);
+        }
+      };
+      fetchGif();
+    }
+  }, [selectedExercise]);
 
   // --- JORNADA LÓGICA (MÚLTIPLAS METAS) ---
   const quoteOfTheDay = useMemo(() => {
@@ -754,7 +780,7 @@ export default function App() {
     return (
       <div className="space-y-8 pb-10 animate-in slide-in-from-bottom-8 duration-500">
         <div className="aspect-video w-full rounded-[2rem] shadow-2xl relative">
-          <MediaViewer src={findGifForExercise(selectedExercise.name)} alt={selectedExercise.name} />
+          <MediaViewer src={findGifForExercise(selectedExercise.name, exerciseGifs)} alt={selectedExercise.name} />
           {pr > 0 && (
             <div className="absolute top-4 right-4 bg-yellow-500/20 backdrop-blur-md border border-yellow-500/50 text-yellow-300 px-4 py-2 rounded-2xl font-black flex items-center gap-2 shadow-2xl animate-in zoom-in">
               <Award size={18} className="text-yellow-400" /> PR: {pr}kg

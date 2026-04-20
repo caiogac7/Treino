@@ -4,6 +4,7 @@ process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'; // Bypass corporate SSL
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY || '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';
 const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-key-fitness-app-2026';
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || ''; 
+const RAPID_API_KEY = process.env.RAPID_API_KEY || '4c4354bc54mshc8d1c062e9176a3p1f6ce4jsn0e012ff05024';
 if (!GEMINI_API_KEY) console.warn("WARNING: GEMINI_API_KEY não configurada!");
 
 const express = require('express');
@@ -732,6 +733,31 @@ app.post('/api/profile/update_diet_file', authenticateToken, async (req, res) =>
         await sql`UPDATE user_profiles SET diet_pdf_url = ${blobInfo.url} WHERE user_id = ${userId}`;
         res.json({ success: true, diet_pdf_url: blobInfo.url });
     } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// --- EXERCISE GIFs PROXY (GYMO INTEGRATION) ---
+app.get('/api/exercise_image/:name', authenticateToken, async (req, res) => {
+    try {
+        const { name } = req.params;
+        const response = await fetch(
+            `https://exercisedb.p.rapidapi.com/exercises/name/${encodeURIComponent(name.toLowerCase())}?limit=1`,
+            {
+                method: "GET",
+                headers: {
+                    "X-RapidAPI-Host": "exercisedb.p.rapidapi.com",
+                    "X-RapidAPI-Key": RAPID_API_KEY
+                }
+            }
+        );
+        const data = await response.json();
+        if (data && data.length > 0) {
+            res.json({ gifUrl: data[0].gifUrl });
+        } else {
+            res.status(404).json({ error: "Exercício não encontrado" });
+        }
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
 });
 
 module.exports = app;
