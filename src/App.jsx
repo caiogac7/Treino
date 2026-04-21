@@ -1046,7 +1046,7 @@ export default function App() {
         </div>
       </div>
 
-      {currentView !== 'profile' && currentView !== 'verify_email' && currentView !== 'nutritionist_dashboard' && currentView !== 'add_patient' && currentView !== 'privacy_policy' && (
+      {currentView !== 'verify_email' && currentView !== 'privacy_policy' && (
         <BottomNav 
           currentView={currentView}
           setCurrentView={setCurrentView}

@@ -18,7 +18,7 @@ const TopNav = ({
   if (['dashboard', 'routines', 'diet', 'journey_list', 'progress_tab', 'nutritionist_dashboard', 'feedback_admin'].includes(currentView)) {
     return (
       <div className="bg-slate-950/80 backdrop-blur-3xl sticky top-0 z-40 border-b border-white/5">
-        <div className="max-w-md mx-auto pt-8 pb-5 px-6 flex justify-between items-center gap-4">
+        <div className="max-w-md mx-auto pt-14 pb-5 px-6 flex justify-between items-center gap-4">
           <div className="flex items-center gap-3 flex-1 overflow-hidden">
             <div className="w-10 h-10 rounded-xl bg-slate-900 border border-white/10 p-0.5 shrink-0 overflow-hidden shadow-lg">
               <img src="/favicon.ico" alt="Logo" className="w-full h-full object-cover" />
@@ -60,18 +60,8 @@ const TopNav = ({
   
   return (
     <div className="bg-slate-950/80 backdrop-blur-3xl sticky top-0 z-40 border-b border-white/5 shadow-2xl">
-      <div className="max-w-md mx-auto pt-8 pb-5 px-4 flex items-center gap-4">
-        <button onClick={() => {
-          if (currentView === 'workout_day') setCurrentView('routines');
-          if (currentView === 'exercise_detail') setCurrentView('workout_day');
-          if (currentView === 'journey_detail') setCurrentView('journey_list');
-          if (currentView === 'add_patient') setCurrentView('nutritionist_dashboard');
-          if (currentView === 'profile') setCurrentView('dashboard');
-          if (currentView === 'feedback_admin') setCurrentView('dashboard');
-        }} className="flex items-center gap-2 glass-button text-slate-300 px-4 py-2.5 rounded-2xl transition-all hover:text-white active:scale-95 font-semibold">
-          <ArrowLeft size={20} /> Voltar
-        </button>
-        <div className="flex-1 overflow-hidden pr-4">
+      <div className="max-w-md mx-auto pt-14 pb-5 px-6 flex items-center gap-4">
+        <div className="flex-1 overflow-hidden">
           <h2 className="text-white font-black truncate text-xl uppercase tracking-wider">
             {currentView === 'workout_day' ? selectedRoutine?.name : currentView === 'journey_detail' ? selectedJourney?.name : currentView === 'profile' ? 'Meu Perfil' : selectedExercise?.name}
           </h2>
