@@ -6,7 +6,8 @@ const WorkoutDay = ({
   setCurrentView, 
   setSelectedExercise, 
   todaysLogs, 
-  findGifForExercise 
+  findGifForExercise,
+  exerciseGifs
 }) => {
   if (!selectedRoutine) return null;
 
@@ -21,7 +22,7 @@ const WorkoutDay = ({
           {(selectedRoutine.exercises || []).map((ex, idx) => {
             const exerciseLogs = todaysLogs.filter(l => l.exerciseId === ex.id);
             const isDone = exerciseLogs.length > 0;
-            const gifUrl = findGifForExercise(ex.name);
+            const gifUrl = exerciseGifs[ex.name] || findGifForExercise(ex.name);
 
             return (
               <div 

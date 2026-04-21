@@ -1,5 +1,5 @@
-import React from 'react';
 import { User, Camera, Loader2, Phone, Lock, ChevronRight, X, RefreshCw, AlertTriangle, FileText } from 'lucide-react';
+import logo from '../assets/logo.png';
 
 const Profile = ({ 
   userProfile, 
@@ -164,6 +164,14 @@ const Profile = ({
           </div>
           <AlertTriangle size={18} className="text-rose-500/50" />
         </button>
+      </div>
+
+      {/* BRANDING FOOTER */}
+      <div className="pt-8 pb-4 flex flex-col items-center gap-2 opacity-30 grayscale hover:grayscale-0 hover:opacity-100 transition-all duration-700">
+        <div className="w-12 h-12 rounded-2xl bg-slate-900 border border-white/10 p-0.5 overflow-hidden">
+          <img src={logo} alt="Logo" className="w-full h-full object-cover" />
+        </div>
+        <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500">Versão 2.4.0 • Treino & Dieta</p>
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Target, Lock, User, LogIn, UserPlus } from 'lucide-react';
+import { Lock, User, LogIn, UserPlus } from 'lucide-react';
+import logo from './assets/logo.png';
 
 const API_URL = '/api';
 
@@ -42,9 +43,9 @@ export default function LoginScreen({ onLogin, onForgotPassword }) {
 
   return (
     <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-6 text-slate-200">
-      <div className="flex items-center justify-center gap-3 mb-10 pb-4 border-b border-white/5 w-full max-w-sm">
-        <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center shadow-lg shadow-emerald-500/20">
-          <Target size={28} className="text-slate-950" />
+      <div className="flex flex-col items-center justify-center gap-4 mb-10 pb-4 border-b border-white/5 w-full max-w-sm">
+        <div className="w-24 h-24 rounded-[2.5rem] bg-slate-900 border border-white/10 p-1 shadow-2xl shadow-emerald-500/10 animate-in zoom-in-50 duration-700 overflow-hidden">
+          <img src={logo} alt="Logo" className="w-full h-full object-cover" />
         </div>
         <h1 className="text-4xl font-black bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400 text-transparent bg-clip-text tracking-tighter">Treino & Dieta</h1>
       </div>

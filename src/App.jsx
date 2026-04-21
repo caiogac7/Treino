@@ -28,6 +28,7 @@ import JourneyDetail from './screens/JourneyDetail';
 import Progress from './screens/Progress';
 import Profile from './screens/Profile';
 import NutritionistDashboard from './screens/NutritionistDashboard';
+import logo from './assets/logo.png';
 import AddPatient from './screens/AddPatient';
 import FeedbackAdmin from './screens/FeedbackAdmin';
 import VerifyEmail from './screens/VerifyEmail';
@@ -196,20 +197,24 @@ export default function App() {
     const urlParams = new URLSearchParams(window.location.search);
     const verifyToken = urlParams.get('token');
     
-    if (verifyToken) {
-      setCurrentView('verify_email');
-    }
-
     const resetToken = urlParams.get('reset_token');
     if (resetToken) {
       setCurrentView('reset_password');
+      setLoading(false); // Força exibição imediata
+      return; // Interrompe carregamento de dados normais
+    }
+
+    if (verifyToken) {
+      setCurrentView('verify_email');
+      setLoading(false);
+      return;
     }
 
     if (tk) {
       // Aqui usamos apenas token/role porque no refresh has_accepted_terms vem no fetchProfile.
-      setUser({ token: tk, role: rol, has_accepted_terms: localStorage.getItem('@treino-dieta-terms-accepted') === 'true' });
+      setUser({ token: tk, role: rol, has_accepted_terms: localStorage.getItem('@treino-dieta-token') === 'true' });
       if (rol === 'nutritionist' && !verifyToken) setCurrentView('nutritionist_dashboard');
-      fetchData().then(() => {
+      fetchData().finally(() => {
         setLoading(false);
         fetchProfile();
       });
@@ -220,25 +225,37 @@ export default function App() {
   
   // --- BUSCAR GIF DE EXERCÍCIO (INTEGRAÇÃO GYMO) ---
   useEffect(() => {
+    const exercisesToFetch = [];
     if (selectedExercise && !exerciseGifs[selectedExercise.name]) {
-      const fetchGif = async () => {
-        try {
-          const res = await fetch(`${API_URL}/exercise_image/${encodeURIComponent(selectedExercise.name)}`, {
-            headers: apiHeaders()
-          });
-          if (res.ok) {
-            const data = await res.json();
-            if (data.gifUrl) {
-              setExerciseGifs(prev => ({ ...prev, [selectedExercise.name]: data.gifUrl }));
+      exercisesToFetch.push(selectedExercise.name);
+    }
+    if (selectedRoutine && selectedRoutine.exercises) {
+      selectedRoutine.exercises.forEach(ex => {
+        if (!exerciseGifs[ex.name]) exercisesToFetch.push(ex.name);
+      });
+    }
+
+    if (exercisesToFetch.length > 0) {
+      const fetchGifs = async () => {
+        for (const name of [...new Set(exercisesToFetch)]) {
+          try {
+            const res = await fetch(`${API_URL}/exercise_image/${encodeURIComponent(name)}`, {
+              headers: apiHeaders()
+            });
+            if (res.ok) {
+              const data = await res.json();
+              if (data.gifUrl) {
+                setExerciseGifs(prev => ({ ...prev, [name]: data.gifUrl }));
+              }
             }
+          } catch (e) {
+            console.error(`Erro ao buscar GIF para ${name}:`, e);
           }
-        } catch (e) {
-          console.error("Erro ao buscar GIF do Gymo:", e);
         }
       };
-      fetchGif();
+      fetchGifs();
     }
-  }, [selectedExercise]);
+  }, [selectedExercise, selectedRoutine]);
 
   // --- JORNADA LÓGICA (MÚLTIPLAS METAS) ---
   const quoteOfTheDay = useMemo(() => {
@@ -772,7 +789,17 @@ export default function App() {
     );
   };
 
-  if (loading) return <div className="h-[100dvh] w-full bg-slate-950 flex items-center justify-center"><Loader2 className="w-12 h-12 animate-spin text-emerald-500 drop-shadow-xl" /></div>;
+  if (loading) return (
+    <div className="h-[100dvh] w-full bg-slate-950 flex flex-col items-center justify-center gap-6">
+      <div className="w-24 h-24 rounded-[2rem] bg-slate-900 border border-white/10 p-1 animate-pulse shadow-2xl relative overflow-hidden">
+        <img src={logo} className="w-full h-full object-cover" />
+      </div>
+      <div className="flex flex-col items-center gap-2">
+        <h2 className="text-xl font-black text-white tracking-widest uppercase opacity-50">Treino & Dieta</h2>
+        <Loader2 className="w-6 h-6 animate-spin text-emerald-500/50" />
+      </div>
+    </div>
+  );
   if (!user || (!user.token && !localStorage.getItem('@treino-dieta-token'))) {
       if (currentView === 'forgot_password') {
           return <ForgotPassword onBack={() => setCurrentView('login')} apiPost={apiPost} />;
@@ -849,6 +876,8 @@ export default function App() {
             switch(currentView) {
               case 'privacy_policy': return <PrivacyPolicy isReviewing={false} onBack={() => setCurrentView('profile')} apiPost={apiPost} setCurrentView={setCurrentView} user={user} setUser={setUser} />;
               case 'verify_email': return <VerifyEmail apiPost={apiPost} setCurrentView={setCurrentView} />;
+              case 'forgot_password': return <ForgotPassword onBack={() => setCurrentView('login')} apiPost={apiPost} />;
+              case 'reset_password': return <ResetPassword apiPost={apiPost} setCurrentView={setCurrentView} />;
               case 'dashboard': return (
                 <Dashboard 
                   patientMode={patientMode}
@@ -920,6 +949,7 @@ export default function App() {
                   setSelectedExercise={setSelectedExercise}
                   todaysLogs={todaysLogs}
                   findGifForExercise={findGifForExercise}
+                  exerciseGifs={exerciseGifs}
                 />
               );
               case 'exercise_detail': return (

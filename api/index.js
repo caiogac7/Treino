@@ -961,6 +961,22 @@ const EXERCISE_TRANSLATIONS = {
     'panturrilha': 'calf raise'
 };
 
+const GIF_CACHE = {}; 
+
+const translateExerciseWithAI = async (name) => {
+    try {
+        const systemPrompt = `Você é um tradutor técnico de fitness. 
+        Converta o nome do exercício em PT-BR para o nome técnico em INGLES que provavelmente existe no banco ExerciseDB.
+        Ex: "Supino Inclinado com Halteres" -> "dumbbell incline bench press".
+        Retorne APENAS um JSON: { "englishName": "..." }`;
+        const data = await callOpenAIVision(systemPrompt, [], `Traduza: "${name}"`);
+        return data.englishName || name;
+    } catch (e) {
+        console.error("[AI Translation] Falha:", e);
+        return name;
+    }
+};
+
 const cleanExerciseName = (name) => {
     if (!name) return "";
     let clean = name.toLowerCase()
@@ -981,10 +997,28 @@ const cleanExerciseName = (name) => {
 app.get('/api/exercise_image/:name', authenticateToken, async (req, res) => {
     try {
         const { name } = req.params;
-        const cleanedName = cleanExerciseName(name);
+        if (!name) return res.status(400).json({ error: "Nome não fornecido" });
+
+        // 1. Verificar Cache
+        if (GIF_CACHE[name]) {
+            console.log(`[GIF] Cache Hit: ${name} -> ${GIF_CACHE[name]}`);
+            return res.json({ gifUrl: GIF_CACHE[name] });
+        }
+
+        // 2. Limpeza básica e Mapa Estático
+        let cleanedName = name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+        let targetEnglishName = EXERCISE_TRANSLATIONS[cleanedName];
+
+        // 3. Fallback para IA se não estiver no mapa básico
+        if (!targetEnglishName) {
+            console.log(`[GIF] AI Translation iniciada para: ${name}`);
+            targetEnglishName = await translateExerciseWithAI(name);
+        }
+
+        console.log(`[GIF] Buscando no ExerciseDB por: ${targetEnglishName}`);
         
         const response = await fetch(
-            `https://exercisedb.p.rapidapi.com/exercises/name/${encodeURIComponent(cleanedName)}?limit=1`,
+            `https://exercisedb.p.rapidapi.com/exercises/name/${encodeURIComponent(targetEnglishName)}?limit=1`,
             {
                 method: "GET",
                 headers: {
@@ -993,14 +1027,30 @@ app.get('/api/exercise_image/:name', authenticateToken, async (req, res) => {
                 }
             }
         );
+        
         const data = await response.json();
         if (data && data.length > 0) {
+            GIF_CACHE[name] = data[0].gifUrl; // Cachear resultado
             res.json({ gifUrl: data[0].gifUrl });
         } else {
-            res.status(404).json({ error: "Exercício não encontrado" });
+            // Tentativa Final: Busca geral por última palavra se nome específico falhar (ex: 'press' ou 'squat')
+            const words = targetEnglishName.split(' ');
+            const searchPart = words[words.length - 1]; 
+            
+            const fallbackResponse = await fetch(`https://exercisedb.p.rapidapi.com/exercises/name/${encodeURIComponent(searchPart)}?limit=1`, {
+                headers: { "X-RapidAPI-Key": RAPID_API_KEY }
+            });
+            const fallbackData = await fallbackResponse.json();
+            
+            if (fallbackData && fallbackData.length > 0) {
+                res.json({ gifUrl: fallbackData[0].gifUrl });
+            } else {
+                res.status(404).json({ error: "Nenhum GIF encontrado para este exercício." });
+            }
         }
-    } catch (e) {
-        res.status(500).json({ error: e.message });
+    } catch (e) { 
+        console.error('[GIF ERROR]:', e);
+        res.status(500).json({ error: e.message }); 
     }
 });
 
