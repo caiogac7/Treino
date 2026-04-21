@@ -32,6 +32,8 @@ import AddPatient from './screens/AddPatient';
 import FeedbackAdmin from './screens/FeedbackAdmin';
 import VerifyEmail from './screens/VerifyEmail';
 import PrivacyPolicy from './screens/PrivacyPolicy';
+import ForgotPassword from './screens/ForgotPassword';
+import ResetPassword from './screens/ResetPassword';
 
 const API_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -190,12 +192,17 @@ export default function App() {
     const tk = localStorage.getItem('@treino-dieta-token');
     const rol = localStorage.getItem('@treino-dieta-role');
     
-    // Verifica URL em busca do token de validação de email
+    // Verifica URL em busca do token de validação de email ou redefinição
     const urlParams = new URLSearchParams(window.location.search);
     const verifyToken = urlParams.get('token');
     
     if (verifyToken) {
       setCurrentView('verify_email');
+    }
+
+    const resetToken = urlParams.get('reset_token');
+    if (resetToken) {
+      setCurrentView('reset_password');
     }
 
     if (tk) {
@@ -767,16 +774,25 @@ export default function App() {
 
   if (loading) return <div className="h-[100dvh] w-full bg-slate-950 flex items-center justify-center"><Loader2 className="w-12 h-12 animate-spin text-emerald-500 drop-shadow-xl" /></div>;
   if (!user || (!user.token && !localStorage.getItem('@treino-dieta-token'))) {
+      if (currentView === 'forgot_password') {
+          return <ForgotPassword onBack={() => setCurrentView('login')} apiPost={apiPost} />;
+      }
+      if (currentView === 'reset_password') {
+          return <ResetPassword apiPost={apiPost} setCurrentView={setCurrentView} />;
+      }
       return (
-          <LoginScreen onLogin={u => {
-              setUser(u);
-              if (u.has_accepted_terms === false) {
-                  localStorage.setItem('@treino-dieta-terms-accepted', 'false');
-                  setCurrentView('privacy_policy');
-              } else {
-                  localStorage.setItem('@treino-dieta-terms-accepted', 'true');
-              }
-          }} />
+          <LoginScreen 
+            onLogin={u => {
+                setUser(u);
+                if (u.has_accepted_terms === false) {
+                    localStorage.setItem('@treino-dieta-terms-accepted', 'false');
+                    setCurrentView('privacy_policy');
+                } else {
+                    localStorage.setItem('@treino-dieta-terms-accepted', 'true');
+                }
+            }} 
+            onForgotPassword={() => setCurrentView('forgot_password')}
+          />
       );
   }
 

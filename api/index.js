@@ -60,6 +60,34 @@ const sendVerificationEmail = async (toEmail, token) => {
     }
 };
 
+const sendPasswordResetEmail = async (toEmail, token) => {
+    const resetLink = `https://treino-eta-ten.vercel.app/?reset_token=${token}`;
+    
+    const mailOptions = {
+        from: '"Treino & Dieta" <caiogarcia2020@gmail.com>',
+        to: toEmail,
+        subject: 'Recuperação de Senha - Treino & Dieta',
+        html: `
+        <div style="font-family: sans-serif; max-width: 500px; margin: auto; padding: 20px; border-radius: 10px; border: 1px solid #e2e8f0; text-align: center; background: #0f172a;">
+            <h2 style="color: #6366f1;">Recuperação de Senha</h2>
+            <p style="color: #cbd5e1; font-size: 16px;">Você solicitou a redefinição de senha para a sua conta.</p>
+            <a href="${resetLink}" style="display: inline-block; margin-top: 20px; padding: 12px 24px; background-color: #6366f1; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 16px;">Redefinir Senha</a>
+            <p style="color: #64748b; font-size: 12px; margin-top: 30px;">Se você não solicitou isso, ignore este e-mail. O link expira em 1 hora.</p>
+        </div>`
+    };
+
+    try {
+        if (!process.env.EMAIL_PASS) {
+            console.log(`[SMTP SIMULADO] Senha do Gmail ausente. Link gerado: ${resetLink}`);
+            return; 
+        }
+        await transporter.sendMail(mailOptions);
+        console.log(`[SMTP] E-mail de recuperação enviado para ${toEmail}`);
+    } catch (error) {
+        console.error(`[SMTP ERROR] Falha ao enviar email de recuperação para ${toEmail}:`, error);
+    }
+};
+
 let dbInitialized = false;
 async function ensureDb() {
     if (dbInitialized) return;
@@ -70,6 +98,8 @@ async function ensureDb() {
     await runDDL(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_verified boolean DEFAULT false`);
     await runDDL(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_token text`);
     await runDDL(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS has_accepted_terms boolean DEFAULT false`);
+    await runDDL(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_token text`);
+    await runDDL(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_token_expires bigint`);
     await runDDL(sql`CREATE TABLE IF NOT EXISTS user_profiles (user_id text REFERENCES users(id) ON DELETE CASCADE, role text, nutritionist_id text REFERENCES users(id), PRIMARY KEY(user_id), diet_pdf_url text, diet_json jsonb)`);
     await runDDL(sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS diet_pdf_url text`);
     await runDDL(sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS diet_json jsonb`);
@@ -157,6 +187,50 @@ app.post('/api/login', async (req, res) => {
     } catch (e) { 
         console.error('SERVER LOGIN ERROR:', e);
         res.status(500).json({ error: "Erro interno no servidor de login: " + e.message }); 
+    }
+});
+
+app.post('/api/forgot-password', async (req, res) => {
+    try {
+        const { email } = req.body;
+        if (!email) return res.status(400).json({ error: "E-mail não fornecido." });
+        
+        const targetEmail = email.toLowerCase().trim();
+        const users = await sql`SELECT id FROM users WHERE LOWER(id) = ${targetEmail}`;
+        
+        if (users.length > 0) {
+            const resetToken = crypto.randomBytes(32).toString('hex');
+            const expires = Date.now() + 3600000; // 1 hora
+            await sql`UPDATE users SET reset_token = ${resetToken}, reset_token_expires = ${expires} WHERE LOWER(id) = ${targetEmail}`;
+            await sendPasswordResetEmail(users[0].id, resetToken);
+        }
+        
+        res.json({ success: true, message: "Se o e-mail existir, instruções foram enviadas." });
+    } catch (e) { 
+        console.error('[ForgotPassword] Erro 500:', e);
+        res.status(500).json({ error: e.message }); 
+    }
+});
+
+app.post('/api/reset-password', async (req, res) => {
+    try {
+        const { token, newPassword } = req.body;
+        if (!token || !newPassword) return res.status(400).json({ error: "Token e nova senha são obrigatórios." });
+        
+        const now = Date.now();
+        const users = await sql`SELECT id, reset_token_expires FROM users WHERE reset_token = ${token}`;
+        
+        if (users.length === 0) return res.status(400).json({ error: "Token inválido ou não encontrado." });
+        if (users[0].reset_token_expires < now) return res.status(400).json({ error: "O link de redefinição expirou." });
+        
+        const hashedPassword = await bcrypt.hash(newPassword, 10);
+        await sql`UPDATE users SET auth_token = ${hashedPassword}, reset_token = NULL, reset_token_expires = NULL WHERE id = ${users[0].id}`;
+        
+        console.log(`[ResetPassword] Senha do usuário ${users[0].id} alterada com sucesso.`);
+        res.json({ success: true, message: "Senha atualizada com sucesso." });
+    } catch (e) {
+        console.error('[ResetPassword] Erro 500:', e);
+        res.status(500).json({ error: e.message }); 
     }
 });
 

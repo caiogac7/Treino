@@ -3,7 +3,7 @@ import { Target, Lock, User, LogIn, UserPlus } from 'lucide-react';
 
 const API_URL = '/api';
 
-export default function LoginScreen({ onLogin }) {
+export default function LoginScreen({ onLogin, onForgotPassword }) {
   const [isRegister, setIsRegister] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -77,6 +77,18 @@ export default function LoginScreen({ onLogin }) {
             <Lock size={20} className="absolute left-4 top-4 text-slate-400" />
             <input type="password" placeholder="Senha" value={password} onChange={e=>setPassword(e.target.value)} required className="w-full bg-slate-900 border border-white/5 rounded-2xl py-3.5 pl-12 pr-4 focus:ring-2 focus:ring-emerald-400 outline-none text-white font-medium" />
           </div>
+
+          {!isRegister && (
+            <div className="flex justify-end pr-1 -mt-2 mb-2">
+              <button 
+                type="button" 
+                onClick={onForgotPassword} 
+                className="text-xs font-bold text-slate-400 hover:text-white transition-colors"
+              >
+                Esqueceu a senha?
+              </button>
+            </div>
+          )}
 
           {isRegister && (
             <div className="flex items-start gap-3 mt-2 px-1">
