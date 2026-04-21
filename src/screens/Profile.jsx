@@ -1,5 +1,5 @@
 import React from 'react';
-import { User, Camera, Loader2, Phone, Lock, ChevronRight, X, RefreshCw, AlertTriangle } from 'lucide-react';
+import { User, Camera, Loader2, Phone, Lock, ChevronRight, X, RefreshCw, AlertTriangle, FileText } from 'lucide-react';
 
 const Profile = ({ 
   userProfile, 
