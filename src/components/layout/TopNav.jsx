@@ -37,7 +37,7 @@ const TopNav = ({
           <div className="flex items-center gap-2">
             <button 
               onClick={() => setShowFeedbackModal(true)}
-              className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center text-slate-400 hover:text-white transition-all active:scale-95 border border-white/5 shadow-inner"
+              className="w-10 h-10 rounded-xl bg-indigo-500/20 flex items-center justify-center text-indigo-400 hover:text-white transition-all active:scale-95 border border-indigo-500/30 shadow-[0_0_15px_rgba(99,102,241,0.1)]"
               title="Sugerir Melhoria"
             >
               <MessageSquare size={18} />
