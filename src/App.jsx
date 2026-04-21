@@ -783,10 +783,10 @@ export default function App() {
   // Interceptador para Forçar Tela de Termos LGPD (Legados ou Sem Aceite)
   // Checamos userProfile tbm pra suportar reload (onde o initial state vem de localStorage ou profile fetch)
   const isPendingTerms = (user.has_accepted_terms === false) || (userProfile && userProfile.has_accepted_terms === false);
-  const isProtectedView = ['dashboard', 'routines', 'diet', 'progress', 'journey_list', 'workout_day', 'exercise_detail'].includes(currentView);
-
-  // Se precisar aceitar, injata a view!
-  const actualView = (isPendingTerms && isProtectedView) ? 'privacy_policy' : currentView;
+  
+  if (isPendingTerms) {
+    return <PrivacyPolicy isReviewing={true} onBack={() => {}} apiPost={apiPost} setCurrentView={setCurrentView} user={user} setUser={setUser} />;
+  }
 
   return (
     <div className="h-[100dvh] w-full bg-slate-950 text-slate-100 font-sans selection:bg-emerald-500/30 flex flex-col overflow-hidden">
@@ -796,7 +796,7 @@ export default function App() {
       {renderFeedbackButton()}
       
       <TopNav 
-        currentView={actualView}
+        currentView={currentView}
         setCurrentView={setCurrentView}
         user={user}
         userProfile={userProfile}
@@ -812,7 +812,7 @@ export default function App() {
       <div className="flex-1 overflow-y-auto px-4 sm:px-6 pt-6 pb-32 custom-scrollbar">
         <div className="max-w-md mx-auto relative">
           
-          {userProfile && userProfile.is_verified === false && actualView !== 'verify_email' && actualView !== 'privacy_policy' && (
+          {userProfile && userProfile.is_verified === false && currentView !== 'verify_email' && (
             <div className="mb-6 bg-orange-500/20 border border-orange-500/50 rounded-2xl p-4 flex flex-col gap-3 shadow-lg animate-in fade-in slide-in-from-top-4">
               <div className="flex items-start gap-3">
                 <AlertTriangle className="text-orange-500 shrink-0 mt-0.5" size={20} />
@@ -830,8 +830,8 @@ export default function App() {
           )}
 
           {(() => {
-            switch(actualView) {
-              case 'privacy_policy': return <PrivacyPolicy isReviewing={true} onBack={() => {}} apiPost={apiPost} setCurrentView={setCurrentView} user={user} setUser={setUser} />;
+            switch(currentView) {
+              case 'privacy_policy': return <PrivacyPolicy isReviewing={false} onBack={() => setCurrentView('profile')} apiPost={apiPost} setCurrentView={setCurrentView} user={user} setUser={setUser} />;
               case 'verify_email': return <VerifyEmail apiPost={apiPost} setCurrentView={setCurrentView} />;
               case 'dashboard': return (
                 <Dashboard 
@@ -1005,9 +1005,9 @@ export default function App() {
         </div>
       </div>
 
-      {actualView !== 'profile' && actualView !== 'verify_email' && actualView !== 'nutritionist_dashboard' && actualView !== 'add_patient' && actualView !== 'feedback_admin' && actualView !== 'privacy_policy' && (
+      {currentView !== 'profile' && currentView !== 'verify_email' && currentView !== 'nutritionist_dashboard' && currentView !== 'add_patient' && currentView !== 'feedback_admin' && currentView !== 'privacy_policy' && (
         <BottomNav 
-          currentView={actualView}
+          currentView={currentView}
           setCurrentView={setCurrentView}
           user={user}
           userProfile={userProfile}
