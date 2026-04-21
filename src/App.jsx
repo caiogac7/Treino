@@ -30,6 +30,8 @@ import Profile from './screens/Profile';
 import NutritionistDashboard from './screens/NutritionistDashboard';
 import AddPatient from './screens/AddPatient';
 import FeedbackAdmin from './screens/FeedbackAdmin';
+import VerifyEmail from './screens/VerifyEmail';
+import PrivacyPolicy from './screens/PrivacyPolicy';
 
 const API_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -118,6 +120,15 @@ export default function App() {
 
   const showToast = (message, type = 'success') => setToast({ show: true, message, type });
 
+  const handleResendVerification = async () => {
+    try {
+      await apiPost('/resend-verification', {});
+      showToast("E-mail de verificação reenviado!", "success");
+    } catch (e) {
+      showToast("Erro ao reenviar: " + e.message, "error");
+    }
+  };
+
   // --- Relógio da Jornada ---
   useEffect(() => {
     const interval = setInterval(() => setNow(Date.now()), 60000); 
@@ -178,9 +189,19 @@ export default function App() {
   useEffect(() => {
     const tk = localStorage.getItem('@treino-dieta-token');
     const rol = localStorage.getItem('@treino-dieta-role');
+    
+    // Verifica URL em busca do token de validação de email
+    const urlParams = new URLSearchParams(window.location.search);
+    const verifyToken = urlParams.get('token');
+    
+    if (verifyToken) {
+      setCurrentView('verify_email');
+    }
+
     if (tk) {
-      setUser({ token: tk, role: rol });
-      if (rol === 'nutritionist') setCurrentView('nutritionist_dashboard');
+      // Aqui usamos apenas token/role porque no refresh has_accepted_terms vem no fetchProfile.
+      setUser({ token: tk, role: rol, has_accepted_terms: localStorage.getItem('@treino-dieta-terms-accepted') === 'true' });
+      if (rol === 'nutritionist' && !verifyToken) setCurrentView('nutritionist_dashboard');
       fetchData().then(() => {
         setLoading(false);
         fetchProfile();
@@ -745,7 +766,27 @@ export default function App() {
   };
 
   if (loading) return <div className="h-[100dvh] w-full bg-slate-950 flex items-center justify-center"><Loader2 className="w-12 h-12 animate-spin text-emerald-500 drop-shadow-xl" /></div>;
-  if (!user || (!user.token && !localStorage.getItem('@treino-dieta-token'))) return <LoginScreen onLogin={u => setUser(u)} />;
+  if (!user || (!user.token && !localStorage.getItem('@treino-dieta-token'))) {
+      return (
+          <LoginScreen onLogin={u => {
+              setUser(u);
+              if (u.has_accepted_terms === false) {
+                  localStorage.setItem('@treino-dieta-terms-accepted', 'false');
+                  setCurrentView('privacy_policy');
+              } else {
+                  localStorage.setItem('@treino-dieta-terms-accepted', 'true');
+              }
+          }} />
+      );
+  }
+
+  // Interceptador para Forçar Tela de Termos LGPD (Legados ou Sem Aceite)
+  // Checamos userProfile tbm pra suportar reload (onde o initial state vem de localStorage ou profile fetch)
+  const isPendingTerms = (user.has_accepted_terms === false) || (userProfile && userProfile.has_accepted_terms === false);
+  const isProtectedView = ['dashboard', 'routines', 'diet', 'progress', 'journey_list', 'workout_day', 'exercise_detail'].includes(currentView);
+
+  // Se precisar aceitar, injata a view!
+  const actualView = (isPendingTerms && isProtectedView) ? 'privacy_policy' : currentView;
 
   return (
     <div className="h-[100dvh] w-full bg-slate-950 text-slate-100 font-sans selection:bg-emerald-500/30 flex flex-col overflow-hidden">
@@ -755,7 +796,7 @@ export default function App() {
       {renderFeedbackButton()}
       
       <TopNav 
-        currentView={currentView}
+        currentView={actualView}
         setCurrentView={setCurrentView}
         user={user}
         userProfile={userProfile}
@@ -770,8 +811,28 @@ export default function App() {
 
       <div className="flex-1 overflow-y-auto px-4 sm:px-6 pt-6 pb-32 custom-scrollbar">
         <div className="max-w-md mx-auto relative">
+          
+          {userProfile && userProfile.is_verified === false && actualView !== 'verify_email' && actualView !== 'privacy_policy' && (
+            <div className="mb-6 bg-orange-500/20 border border-orange-500/50 rounded-2xl p-4 flex flex-col gap-3 shadow-lg animate-in fade-in slide-in-from-top-4">
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="text-orange-500 shrink-0 mt-0.5" size={20} />
+                <p className="text-sm text-orange-200 font-medium leading-relaxed">
+                  Sua conta ainda não foi verificada. Algumas funções podem estar bloqueadas.
+                </p>
+              </div>
+              <button 
+                onClick={handleResendVerification}
+                className="bg-orange-500 hover:bg-orange-400 text-slate-950 font-black text-xs uppercase tracking-widest py-2 px-4 rounded-xl self-end transition-all shadow-md active:scale-95 flex items-center gap-2"
+              >
+                <Send size={14} /> Reenviar E-mail
+              </button>
+            </div>
+          )}
+
           {(() => {
-            switch(currentView) {
+            switch(actualView) {
+              case 'privacy_policy': return <PrivacyPolicy isReviewing={true} onBack={() => {}} apiPost={apiPost} setCurrentView={setCurrentView} user={user} setUser={setUser} />;
+              case 'verify_email': return <VerifyEmail apiPost={apiPost} setCurrentView={setCurrentView} />;
               case 'dashboard': return (
                 <Dashboard 
                   patientMode={patientMode}
@@ -944,13 +1005,15 @@ export default function App() {
         </div>
       </div>
 
-      <BottomNav 
-        currentView={currentView}
-        setCurrentView={setCurrentView}
-        user={user}
-        userProfile={userProfile}
-        fetchAdminFeedbacks={fetchAdminFeedbacks}
-      />
+      {actualView !== 'profile' && actualView !== 'verify_email' && actualView !== 'nutritionist_dashboard' && actualView !== 'add_patient' && actualView !== 'feedback_admin' && actualView !== 'privacy_policy' && (
+        <BottomNav 
+          currentView={actualView}
+          setCurrentView={setCurrentView}
+          user={user}
+          userProfile={userProfile}
+          fetchAdminFeedbacks={fetchAdminFeedbacks}
+        />
+      )}
 
       {/* --- ADD NEW JOURNEY MODAL --- */}
       {showAddJourneyModal && (

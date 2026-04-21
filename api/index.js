@@ -13,6 +13,8 @@ const { neon } = require('@neondatabase/serverless');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { put } = require('@vercel/blob');
+const crypto = require('crypto');
+const nodemailer = require('nodemailer');
 
 const app = express();
 app.use(cors());
@@ -21,6 +23,43 @@ app.use(express.json({ limit: '50mb' }));
 const sql = neon(process.env.DATABASE_URL);
 const PORT = process.env.PORT || 3001;
 
+// --- SMTP EMAILS ---
+const transporter = nodemailer.createTransport({
+    service: 'gmail',
+    auth: {
+      user: process.env.EMAIL_USER || 'caiogarcia2020@gmail.com',
+      pass: process.env.EMAIL_PASS // Obrigatório (Senha de App do Google)
+    }
+});
+
+const sendVerificationEmail = async (toEmail, token) => {
+    const verifyLink = `https://treino-eta-ten.vercel.app/?token=${token}`;
+    
+    const mailOptions = {
+        from: '"Treino & Dieta" <caiogarcia2020@gmail.com>',
+        to: toEmail,
+        subject: 'Verifique seu E-mail - LGPD Treino & Dieta',
+        html: `
+        <div style="font-family: sans-serif; max-width: 500px; margin: auto; padding: 20px; border-radius: 10px; border: 1px solid #e2e8f0; text-align: center; background: #0f172a;">
+            <h2 style="color: #10b981;">Bem-vindo ao Treino & Dieta!</h2>
+            <p style="color: #cbd5e1; font-size: 16px;">Para ativar sua conta e concordar com os nossos termos da LGPD, confirme seu e-mail clicando no botão abaixo:</p>
+            <a href="${verifyLink}" style="display: inline-block; margin-top: 20px; padding: 12px 24px; background-color: #10b981; color: #022c22; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 16px;">Verificar Conta</a>
+            <p style="color: #64748b; font-size: 12px; margin-top: 30px;">Se você não se cadastrou, apenas ignore este e-mail.</p>
+        </div>`
+    };
+
+    try {
+        if (!process.env.EMAIL_PASS) {
+            console.log(`[SMTP SIMULADO] Senha do Gmail ausente no Vercel (EMAIL_PASS). Link gerado: ${verifyLink}`);
+            return; 
+        }
+        await transporter.sendMail(mailOptions);
+        console.log(`[SMTP] E-mail de verificação enviado para ${toEmail}`);
+    } catch (error) {
+        console.error(`[SMTP ERROR] Falha ao enviar email para ${toEmail}:`, error);
+    }
+};
+
 let dbInitialized = false;
 async function ensureDb() {
     if (dbInitialized) return;
@@ -28,6 +67,9 @@ async function ensureDb() {
     
     await runDDL(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone text`);
     await runDDL(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_picture_url text`);
+    await runDDL(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_verified boolean DEFAULT false`);
+    await runDDL(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_token text`);
+    await runDDL(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS has_accepted_terms boolean DEFAULT false`);
     await runDDL(sql`CREATE TABLE IF NOT EXISTS user_profiles (user_id text REFERENCES users(id) ON DELETE CASCADE, role text, nutritionist_id text REFERENCES users(id), PRIMARY KEY(user_id), diet_pdf_url text, diet_json jsonb)`);
     await runDDL(sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS diet_pdf_url text`);
     await runDDL(sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS diet_json jsonb`);
@@ -79,13 +121,17 @@ app.post('/api/register', async (req, res) => {
         if (exists.length > 0) return res.status(400).json({ error: "Este email/usuário já existe" });
 
         const hashedPassword = await bcrypt.hash(password, 10);
-        await sql`INSERT INTO users (id, auth_token, name, created_at) VALUES (${username}, ${hashedPassword}, ${name || username}, ${Date.now()})`;
+        const verificationToken = crypto.randomBytes(32).toString('hex');
+        await sql`INSERT INTO users (id, auth_token, name, created_at, is_verified, verification_token, has_accepted_terms) VALUES (${username}, ${hashedPassword}, ${name || username}, ${Date.now()}, false, ${verificationToken}, true)`;
+        
+        // Disparo Real de E-mail via Nodemailer
+        await sendVerificationEmail(username, verificationToken);
         
         const userRole = role === 'nutritionist' ? 'nutritionist' : 'patient';
         await sql`INSERT INTO user_profiles (user_id, role) VALUES (${username}, ${userRole})`;
         
         const token = jwt.sign({ id: username, name: name || username, role: userRole }, JWT_SECRET, { expiresIn: '30d' });
-        res.json({ token, user: { id: username, name: name || username, role: userRole } });
+        res.json({ token, user: { id: username, name: name || username, role: userRole, has_accepted_terms: true } });
     } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -107,11 +153,45 @@ app.post('/api/login', async (req, res) => {
         const role = profiles.length > 0 ? profiles[0].role : 'patient';
 
         const token = jwt.sign({ id: user.id, name: user.name, role }, JWT_SECRET, { expiresIn: '30d' });
-        res.json({ token, user: { id: user.id, name: user.name, role } });
+        res.json({ token, user: { id: user.id, name: user.name, role, has_accepted_terms: user.has_accepted_terms } });
     } catch (e) { 
         console.error('SERVER LOGIN ERROR:', e);
         res.status(500).json({ error: "Erro interno no servidor de login: " + e.message }); 
     }
+});
+
+app.post('/api/verify-email', async (req, res) => {
+    try {
+        const { token } = req.body;
+        if (!token) return res.status(400).json({ error: "Token não fornecido." });
+        
+        const users = await sql`SELECT id FROM users WHERE verification_token = ${token}`;
+        if (users.length === 0) return res.status(400).json({ error: "Token inválido ou expirado." });
+        
+        await sql`UPDATE users SET is_verified = true, verification_token = NULL WHERE id = ${users[0].id}`;
+        res.json({ success: true, message: "E-mail verificado com sucesso." });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/resend-verification', authenticateToken, async (req, res) => {
+    try {
+        const userId = req.user.id;
+        const verificationToken = crypto.randomBytes(32).toString('hex');
+        
+        await sql`UPDATE users SET verification_token = ${verificationToken} WHERE id = ${userId}`;
+        
+        // Disparo Real de E-mail
+        await sendVerificationEmail(userId, verificationToken);
+        
+        res.json({ success: true, message: "E-mail de verificação reenviado com sucesso." });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/accept-terms', authenticateToken, async (req, res) => {
+    try {
+        await sql`UPDATE users SET has_accepted_terms = true WHERE id = ${req.user.id}`;
+        res.json({ success: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 const USER_ID = (req) => {
@@ -661,7 +741,7 @@ app.get('/api/profile', authenticateToken, async (req, res) => {
         await ensureDb();
         const userId = req.user.id;
         const result = await sql`
-            SELECT u.id, u.name, u.phone, u.profile_picture_url, p.role, p.diet_pdf_url, p.diet_json 
+            SELECT u.id, u.name, u.phone, u.profile_picture_url, u.is_verified, u.has_accepted_terms, p.role, p.diet_pdf_url, p.diet_json 
             FROM users u
             LEFT JOIN user_profiles p ON p.user_id = u.id
             WHERE u.id = ${userId}`;

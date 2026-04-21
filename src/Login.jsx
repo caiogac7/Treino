@@ -11,6 +11,7 @@ export default function LoginScreen({ onLogin }) {
   const [roleType, setRoleType] = useState('patient');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [lgpdConsent, setLgpdConsent] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -77,7 +78,22 @@ export default function LoginScreen({ onLogin }) {
             <input type="password" placeholder="Senha" value={password} onChange={e=>setPassword(e.target.value)} required className="w-full bg-slate-900 border border-white/5 rounded-2xl py-3.5 pl-12 pr-4 focus:ring-2 focus:ring-emerald-400 outline-none text-white font-medium" />
           </div>
 
-          <button type="submit" disabled={loading} className="w-full mt-4 bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-bold py-4 rounded-2xl transition-transform active:scale-95 flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20">
+          {isRegister && (
+            <div className="flex items-start gap-3 mt-2 px-1">
+              <input 
+                type="checkbox" 
+                id="lgpd" 
+                checked={lgpdConsent} 
+                onChange={(e) => setLgpdConsent(e.target.checked)} 
+                className="mt-1 w-5 h-5 rounded border-white/10 bg-slate-900 accent-emerald-500 shrink-0"
+              />
+              <label htmlFor="lgpd" className="text-xs text-slate-400 leading-relaxed font-medium">
+                Concordo com a coleta e armazenamento dos meus dados sensíveis (peso, histórico de treinos, dieta e fotos de evolução física) conforme a LGPD.
+              </label>
+            </div>
+          )}
+
+          <button type="submit" disabled={loading || (isRegister && !lgpdConsent)} className="w-full mt-4 bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-bold py-4 rounded-2xl transition-transform active:scale-95 flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 disabled:opacity-50 disabled:cursor-not-allowed">
             {loading ? 'Aguarde...' : isRegister ? <><UserPlus size={20}/> Iniciar Jornada</> : <><LogIn size={20}/> Entrar Agora</>}
           </button>
         </form>
