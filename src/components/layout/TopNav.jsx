@@ -1,5 +1,5 @@
 import React from 'react';
-import { User, ArrowLeft, MessageSquare } from 'lucide-react';
+import { User, ArrowLeft } from 'lucide-react';
 
 const TopNav = ({ 
   currentView, 
@@ -12,8 +12,7 @@ const TopNav = ({
   selectedExercise,
   showToast,
   fetchData,
-  API_URL,
-  setShowFeedbackModal
+  API_URL
 }) => {
   if (['dashboard', 'routines', 'diet', 'journey_list', 'progress_tab', 'nutritionist_dashboard', 'feedback_admin'].includes(currentView)) {
     return (
@@ -34,25 +33,16 @@ const TopNav = ({
                 {currentView === 'feedback_admin' && 'Painel Admin'}
               </h1>
           </div>
-          <div className="flex items-center gap-2">
-            <button 
-              onClick={() => setShowFeedbackModal(true)}
-              className="w-10 h-10 rounded-xl bg-indigo-500/20 flex items-center justify-center text-indigo-400 hover:text-white transition-all active:scale-95 border border-indigo-500/30 shadow-[0_0_15px_rgba(99,102,241,0.1)]"
-              title="Sugerir Melhoria"
-            >
-              <MessageSquare size={18} />
-            </button>
-            <button 
-              onClick={() => setCurrentView('profile')}
-              className="w-12 h-12 rounded-2xl border-2 border-emerald-500/30 overflow-hidden bg-slate-900 flex items-center justify-center hover:border-emerald-400 transition-all shadow-[0_0_15px_rgba(16,185,129,0.1)] active:scale-90 shrink-0"
-            >
-              {userProfile?.profile_picture_url ? (
-                <img src={`${API_URL}/view_blob?url=${encodeURIComponent(userProfile.profile_picture_url)}&token=${user?.token}`} className="w-full h-full object-cover" />
-              ) : (
-                <User className="text-emerald-400" size={24} />
-              )}
-            </button>
-          </div>
+          <button 
+            onClick={() => setCurrentView('profile')}
+            className="w-12 h-12 rounded-2xl border-2 border-emerald-500/30 overflow-hidden bg-slate-900 flex items-center justify-center hover:border-emerald-400 transition-all shadow-[0_0_15px_rgba(16,185,129,0.1)] active:scale-90 shrink-0"
+          >
+            {userProfile?.profile_picture_url ? (
+              <img src={`${API_URL}/view_blob?url=${encodeURIComponent(userProfile.profile_picture_url)}&token=${user?.token}`} className="w-full h-full object-cover" />
+            ) : (
+              <User className="text-emerald-400" size={24} />
+            )}
+          </button>
         </div>
       </div>
     );

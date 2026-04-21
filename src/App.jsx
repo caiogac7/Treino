@@ -781,9 +781,17 @@ export default function App() {
     );
   };
 
-
-
-  if (loading) return (
+  const renderFeedbackButton = () => {
+    return (
+      <button 
+        onClick={() => setShowFeedbackModal(true)}
+        className="fixed right-0 top-[40%] z-[60] bg-indigo-600/20 backdrop-blur-md text-indigo-400 py-4 pl-3 pr-2 rounded-l-2xl shadow-xl border-l border-t border-b border-indigo-500/30 hover:pl-5 transition-all active:scale-95 group flex items-center justify-center"
+        title="Enviar Feedback"
+      >
+        <MessageSquare size={20} className="group-hover:scale-110 transition-transform" />
+      </button>
+    );
+  };  if (loading) return (
     <div className="h-[100dvh] w-full bg-slate-950 flex flex-col items-center justify-center gap-6">
       <div className="w-24 h-24 rounded-[2rem] bg-slate-900 border border-white/10 p-1 animate-pulse shadow-2xl relative overflow-hidden">
         <img src="/favicon.ico" className="w-full h-full object-cover" />
@@ -831,6 +839,7 @@ export default function App() {
       {toast.show && <Toast message={toast.message} type={toast.type} onClose={() => setToast({...toast, show: false})} />}
       {renderEditFoodModal()}
       {renderFeedbackModal()}
+      {renderFeedbackButton()}
       
       <TopNav 
         currentView={currentView}
@@ -844,7 +853,6 @@ export default function App() {
         showToast={showToast}
         fetchData={fetchData}
         API_URL={API_URL}
-        setShowFeedbackModal={setShowFeedbackModal}
       />
 
       <div className="flex-1 overflow-y-auto px-4 sm:px-6 pt-6 pb-32 custom-scrollbar">
