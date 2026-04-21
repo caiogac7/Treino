@@ -29,7 +29,6 @@ import Progress from './screens/Progress';
 import Profile from './screens/Profile';
 import NutritionistDashboard from './screens/NutritionistDashboard';
 import AddPatient from './screens/AddPatient';
-import AddPatient from './screens/AddPatient';
 import FeedbackAdmin from './screens/FeedbackAdmin';
 import VerifyEmail from './screens/VerifyEmail';
 import PrivacyPolicy from './screens/PrivacyPolicy';
