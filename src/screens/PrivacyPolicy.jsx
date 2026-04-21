@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ShieldCheck, CheckSquare, ArrowRight, CornerUpLeft } from 'lucide-react';
 
-const PrivacyPolicy = ({ isReviewing, onBack, apiPost, setCurrentView, setUser, user }) => {
+const PrivacyPolicy = ({ isReviewing, onBack, apiPost, setCurrentView, setUser, user, setUserProfile }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -11,10 +11,15 @@ const PrivacyPolicy = ({ isReviewing, onBack, apiPost, setCurrentView, setUser, 
     try {
       if (apiPost) {
         await apiPost('/accept-terms', {});
+        localStorage.setItem('@treino-dieta-terms-accepted', 'true');
+        
         if (setUser && user) {
           setUser({ ...user, has_accepted_terms: true });
         }
-        localStorage.setItem('@treino-dieta-terms-accepted', 'true');
+        if (setUserProfile) {
+          setUserProfile(prev => ({ ...prev, has_accepted_terms: true }));
+        }
+        
         setCurrentView('dashboard');
       }
     } catch (err) {

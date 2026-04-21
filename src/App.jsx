@@ -185,6 +185,11 @@ export default function App() {
     try {
       const data = await apiGet('/profile');
       setUserProfile(data);
+      // Sincroniza localmente se o servidor diz que já aceitou
+      if (data.has_accepted_terms) {
+        localStorage.setItem('@treino-dieta-terms-accepted', 'true');
+        if (user) setUser(prev => ({ ...prev, has_accepted_terms: true }));
+      }
     } catch(err) { console.error("Erro ao buscar perfil:", err); }
   };
 
@@ -211,7 +216,7 @@ export default function App() {
 
     if (tk) {
       // Aqui usamos apenas token/role porque no refresh has_accepted_terms vem no fetchProfile.
-      setUser({ token: tk, role: rol, has_accepted_terms: localStorage.getItem('@treino-dieta-token') === 'true' });
+      setUser({ token: tk, role: rol, has_accepted_terms: localStorage.getItem('@treino-dieta-terms-accepted') === 'true' });
       if (rol === 'nutritionist' && !verifyToken) setCurrentView('nutritionist_dashboard');
       fetchData().finally(() => {
         setLoading(false);
@@ -776,17 +781,7 @@ export default function App() {
     );
   };
 
-  const renderFeedbackButton = () => {
-    return (
-      <button 
-        onClick={() => setShowFeedbackModal(true)}
-        className="fixed bottom-24 right-5 z-[50] bg-indigo-600/80 backdrop-blur-md text-white p-3.5 rounded-2xl shadow-2xl border border-white/20 hover:scale-110 active:scale-95 transition-all animate-in slide-in-from-right-10 duration-700"
-        title="Enviar Feedback"
-      >
-        <MessageSquare size={24} />
-      </button>
-    );
-  };
+
 
   if (loading) return (
     <div className="h-[100dvh] w-full bg-slate-950 flex flex-col items-center justify-center gap-6">
@@ -824,10 +819,11 @@ export default function App() {
 
   // Interceptador para Forçar Tela de Termos LGPD (Legados ou Sem Aceite)
   // Checamos userProfile tbm pra suportar reload (onde o initial state vem de localStorage ou profile fetch)
-  const isPendingTerms = (user.has_accepted_terms === false) || (userProfile && userProfile.has_accepted_terms === false);
+  // Só mostramos interceptores se o user estiver logado (evita conflito com Reset Password)
+  const isPendingTerms = user && (user.has_accepted_terms === false) && (userProfile?.has_accepted_terms !== true);
   
-  if (isPendingTerms) {
-    return <PrivacyPolicy isReviewing={true} onBack={() => {}} apiPost={apiPost} setCurrentView={setCurrentView} user={user} setUser={setUser} />;
+  if (user && isPendingTerms && currentView !== 'reset_password' && currentView !== 'forgot_password') {
+    return <PrivacyPolicy isReviewing={true} onBack={() => {}} apiPost={apiPost} setCurrentView={setCurrentView} user={user} setUser={setUser} userProfile={userProfile} setUserProfile={setUserProfile} />;
   }
 
   return (
@@ -835,7 +831,6 @@ export default function App() {
       {toast.show && <Toast message={toast.message} type={toast.type} onClose={() => setToast({...toast, show: false})} />}
       {renderEditFoodModal()}
       {renderFeedbackModal()}
-      {renderFeedbackButton()}
       
       <TopNav 
         currentView={currentView}
@@ -849,6 +844,7 @@ export default function App() {
         showToast={showToast}
         fetchData={fetchData}
         API_URL={API_URL}
+        setShowFeedbackModal={setShowFeedbackModal}
       />
 
       <div className="flex-1 overflow-y-auto px-4 sm:px-6 pt-6 pb-32 custom-scrollbar">
