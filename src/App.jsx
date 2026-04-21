@@ -637,7 +637,7 @@ export default function App() {
   const caloriesBurned = totalSetsToday * 15;
 
   const renderHeader = () => {
-    if (['dashboard', 'routines', 'diet', 'journey_list', 'progress_tab', 'nutritionist_dashboard'].includes(currentView)) {
+    if (['dashboard', 'routines', 'diet', 'journey_list', 'progress_tab', 'nutritionist_dashboard', 'feedback_admin'].includes(currentView)) {
       return (
         <div className="bg-slate-950/80 backdrop-blur-3xl sticky top-0 z-40 border-b border-white/5">
           <div className="max-w-md mx-auto pt-8 pb-5 px-6 flex justify-between items-center gap-4">
@@ -650,6 +650,7 @@ export default function App() {
                   {currentView === 'progress_tab' && 'Evolução'}
                   {currentView === 'nutritionist_dashboard' && 'Meus Alunos'}
                   {currentView === 'profile' && 'Meu Perfil'}
+                  {currentView === 'feedback_admin' && 'Painel Admin'}
                 </h1>
             </div>
             <button 
@@ -675,6 +676,7 @@ export default function App() {
             if (currentView === 'journey_detail') setCurrentView('journey_list');
             if (currentView === 'add_patient') setCurrentView('nutritionist_dashboard');
             if (currentView === 'profile') setCurrentView('dashboard');
+            if (currentView === 'feedback_admin') setCurrentView('dashboard');
           }} className="flex items-center gap-2 glass-button text-slate-300 px-4 py-2.5 rounded-2xl transition-all hover:text-white active:scale-95 font-semibold">
             <ArrowLeft size={20} /> Voltar
           </button>
