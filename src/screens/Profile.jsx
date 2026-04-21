@@ -9,6 +9,8 @@ const Profile = ({
   handleUpdateProfile, 
   editName, 
   setEditName, 
+  editEmail,
+  setEditEmail,
   editPhone, 
   setEditPhone, 
   newPass, 
@@ -73,6 +75,19 @@ const Profile = ({
           </div>
 
           <div>
+            <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2 block px-1">Email</label>
+            <div className="relative">
+              <input 
+                type="email" 
+                value={editEmail} 
+                onChange={(e) => setEditEmail(e.target.value)}
+                className="w-full bg-slate-950/50 border border-white/10 rounded-2xl py-3.5 px-12 text-white font-bold outline-none focus:border-emerald-500/50 transition-all"
+              />
+              <FileText className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-600" size={18} />
+            </div>
+          </div>
+
+          <div>
             <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2 block px-1">WhatsApp / Telefone</label>
             <div className="relative">
               <input 
@@ -87,8 +102,8 @@ const Profile = ({
           </div>
 
           <button 
-            onClick={() => handleUpdateProfile({ name: editName, phone: editPhone })}
-            disabled={isUpdatingProfile || (editName === userProfile?.name && editPhone === userProfile?.phone)}
+            onClick={() => handleUpdateProfile({ name: editName, email: editEmail, phone: editPhone })}
+            disabled={isUpdatingProfile || (editName === userProfile?.name && editEmail === userProfile?.email && editPhone === userProfile?.phone)}
             className="w-full bg-emerald-500 hover:bg-emerald-400 text-white py-4 rounded-2xl font-black uppercase tracking-widest text-xs transition-all shadow-[0_0_20px_rgba(16,185,129,0.2)] active:scale-95 disabled:opacity-30 disabled:shadow-none"
           >
             Salvar Alterações

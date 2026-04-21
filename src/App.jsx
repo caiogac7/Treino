@@ -105,12 +105,14 @@ export default function App() {
 
   // Profile Edit States
   const [editName, setEditName] = useState('');
+  const [editEmail, setEditEmail] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [newPass, setNewPass] = useState('');
 
   // Sync profile states when userProfile changes
   useEffect(() => {
     if (userProfile.name) setEditName(userProfile.name);
+    if (userProfile.email) setEditEmail(userProfile.email);
     if (userProfile.phone) setEditPhone(userProfile.phone);
   }, [userProfile]);
 
@@ -357,9 +359,22 @@ export default function App() {
     try {
       await apiPost('/profile/reset', {});
       showToast("Sua conta foi zerada.", "info");
+      
+      // Limpeza manual imediata do estado para garantir UI limpa
+      setRoutines([]);
+      setLogs([]);
+      setFoodLogs([]);
+      setJourneys([]);
+      setProgressSnapshots([]);
+      setDietPlan(null);
+      setPatientMode(null);
+      
       fetchData();
       setCurrentView('dashboard');
-    } catch (err) { showToast("Erro ao resetar", "error"); }
+    } catch (err) { 
+      console.error(err);
+      showToast("Erro ao resetar", "error"); 
+    }
   };
 
   const handleCalculateMeal = async (e) => {
@@ -905,6 +920,8 @@ export default function App() {
                   handleUpdateProfile={handleUpdateProfile}
                   editName={editName}
                   setEditName={setEditName}
+                  editEmail={editEmail}
+                  setEditEmail={setEditEmail}
                   editPhone={editPhone}
                   setEditPhone={setEditPhone}
                   newPass={newPass}

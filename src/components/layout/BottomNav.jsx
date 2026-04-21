@@ -8,7 +8,7 @@ const BottomNav = ({
   userProfile, 
   fetchAdminFeedbacks 
 }) => {
-  if (user?.role === 'nutritionist' || !['dashboard', 'routines', 'diet', 'journey_list', 'progress_tab', 'feedback_admin'].includes(currentView)) {
+  if (user?.role === 'nutritionist' || !['dashboard', 'routines', 'diet', 'journey_list', 'progress', 'feedback_admin'].includes(currentView)) {
     return null;
   }
 
@@ -31,8 +31,8 @@ const BottomNav = ({
             <Heart size={22} strokeWidth={currentView === 'journey_list' ? 3 : 2} /> 
             <span className="text-[9px] font-black uppercase tracking-widest">As Metas</span>
           </button>
-          <button onClick={() => setCurrentView('progress_tab')} className={`flex-1 flex flex-col items-center justify-center gap-1.5 py-3 rounded-2xl transition-all duration-300 ${currentView === 'progress_tab' ? 'text-indigo-400 bg-white/5 shadow-inner' : 'text-slate-500 hover:text-slate-300'}`}>
-            <Camera size={22} strokeWidth={currentView === 'progress_tab' ? 3 : 2} /> 
+          <button onClick={() => setCurrentView('progress')} className={`flex-1 flex flex-col items-center justify-center gap-1.5 py-3 rounded-2xl transition-all duration-300 ${currentView === 'progress' ? 'text-indigo-400 bg-white/5 shadow-inner' : 'text-slate-500 hover:text-slate-300'}`}>
+            <Camera size={22} strokeWidth={currentView === 'progress' ? 3 : 2} /> 
             <span className="text-[9px] font-black uppercase tracking-widest">Evolução</span>
           </button>
           {userProfile?.role === 'dev' && (
