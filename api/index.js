@@ -163,14 +163,28 @@ app.post('/api/login', async (req, res) => {
 app.post('/api/verify-email', async (req, res) => {
     try {
         const { token } = req.body;
-        if (!token) return res.status(400).json({ error: "Token não fornecido." });
+        if (!token) {
+            console.error('[VerifyEmail] Backend rejeitou: Nenhum token recebido no body.');
+            return res.status(400).json({ error: "Token não fornecido." });
+        }
         
-        const users = await sql`SELECT id FROM users WHERE verification_token = ${token}`;
-        if (users.length === 0) return res.status(400).json({ error: "Token inválido ou expirado." });
+        const users = await sql`SELECT id, is_verified FROM users WHERE verification_token = ${token}`;
+        if (users.length === 0) {
+            console.error('[VerifyEmail] Falha 400: Token inválido ou já consumido no banco:', token);
+            return res.status(400).json({ error: "Token inválido, expirado ou já foi utilizado." });
+        }
+        
+        if (users[0].is_verified) {
+            console.warn(`[VerifyEmail] Atenção: O usuário ${users[0].id} já estava verificado. Consumindo token.`);
+        }
         
         await sql`UPDATE users SET is_verified = true, verification_token = NULL WHERE id = ${users[0].id}`;
+        console.log(`[VerifyEmail] E-mail do usuário ${users[0].id} verificado com sucesso.`);
         res.json({ success: true, message: "E-mail verificado com sucesso." });
-    } catch (e) { res.status(500).json({ error: e.message }); }
+    } catch (e) {
+        console.error('[VerifyEmail] Erro interno 500:', e);
+        res.status(500).json({ error: e.message }); 
+    }
 });
 
 app.post('/api/resend-verification', authenticateToken, async (req, res) => {

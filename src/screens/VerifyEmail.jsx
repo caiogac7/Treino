@@ -1,12 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { Loader2, CheckCircle2, AlertTriangle, ArrowRight } from 'lucide-react';
 
 const VerifyEmail = ({ apiPost, setCurrentView }) => {
   const [status, setStatus] = useState('loading'); // 'loading', 'success', 'error'
   const [message, setMessage] = useState('');
+  const hasFetched = useRef(false);
 
   useEffect(() => {
     const verifyToken = async () => {
+      if (hasFetched.current) return;
+      hasFetched.current = true;
       try {
         const urlParams = new URLSearchParams(window.location.search);
         const token = urlParams.get('token');
