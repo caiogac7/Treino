@@ -28,7 +28,7 @@ import JourneyDetail from './screens/JourneyDetail';
 import Progress from './screens/Progress';
 import Profile from './screens/Profile';
 import NutritionistDashboard from './screens/NutritionistDashboard';
-import logo from './assets/logo.png';
+import AddPatient from './screens/AddPatient';
 import AddPatient from './screens/AddPatient';
 import FeedbackAdmin from './screens/FeedbackAdmin';
 import VerifyEmail from './screens/VerifyEmail';
@@ -792,7 +792,7 @@ export default function App() {
   if (loading) return (
     <div className="h-[100dvh] w-full bg-slate-950 flex flex-col items-center justify-center gap-6">
       <div className="w-24 h-24 rounded-[2rem] bg-slate-900 border border-white/10 p-1 animate-pulse shadow-2xl relative overflow-hidden">
-        <img src={logo} className="w-full h-full object-cover" />
+        <img src="/favicon.ico" className="w-full h-full object-cover" />
       </div>
       <div className="flex flex-col items-center gap-2">
         <h2 className="text-xl font-black text-white tracking-widest uppercase opacity-50">Treino & Dieta</h2>

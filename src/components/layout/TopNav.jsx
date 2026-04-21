@@ -1,5 +1,5 @@
+import React from 'react';
 import { User, ArrowLeft } from 'lucide-react';
-import logo from '../../assets/logo.png';
 
 const TopNav = ({ 
   currentView, 
@@ -20,7 +20,7 @@ const TopNav = ({
         <div className="max-w-md mx-auto pt-8 pb-5 px-6 flex justify-between items-center gap-4">
           <div className="flex items-center gap-3 flex-1 overflow-hidden">
             <div className="w-10 h-10 rounded-xl bg-slate-900 border border-white/10 p-0.5 shrink-0 overflow-hidden shadow-lg">
-              <img src={logo} alt="Logo" className="w-full h-full object-cover" />
+              <img src="/favicon.ico" alt="Logo" className="w-full h-full object-cover" />
             </div>
             <h1 className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 truncate md:text-3xl">
               {currentView === 'dashboard' && (patientMode ? `Paciente: ${patientMode.name.split(' ')[0]}` : 'Visão Geral')}
