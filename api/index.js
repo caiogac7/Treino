@@ -737,7 +737,8 @@ app.post('/api/profile/reset', authenticateToken, async (req, res) => {
         // Deletar de todas as tabelas de atividade
         await sql`DELETE FROM food_logs WHERE user_id = ${userId}`;
         await sql`DELETE FROM progress_snapshots WHERE user_id = ${userId}`;
-        await sql`DELETE FROM logs WHERE user_id = ${userId}`; // caso exista
+        await sql`DELETE FROM workout_logs WHERE user_id = ${userId}`;
+        await sql`DELETE FROM routines WHERE user_id = ${userId}`;
         await sql`DELETE FROM journeys WHERE user_id = ${userId}`;
         await sql`DELETE FROM journey_notes WHERE user_id = ${userId}`;
         await sql`DELETE FROM diet_plan WHERE user_id = ${userId}`;
