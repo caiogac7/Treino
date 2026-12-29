@@ -1,12 +1,11 @@
 require('dotenv').config();
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
-const { neon } = require('@neondatabase/serverless');
+const { getSql } = require('../lib/db.cjs');
 
-const sql = neon(process.env.DATABASE_URL);
+const sql = getSql(); // Supabase Postgres via pg Pool (DATABASE_URL do pooler)
 
 async function run() {
     try {
-        console.log("Iniciando conectividade Serverless Neon DDL via porta 443 (HTTPS)...");
+        console.log("Iniciando DDL no Supabase Postgres via pg Pool...");
         await sql`CREATE TABLE IF NOT EXISTS users (id text PRIMARY KEY, auth_token text, name text, created_at bigint)`;
         await sql`CREATE TABLE IF NOT EXISTS routines (id text PRIMARY KEY, user_id text REFERENCES users(id) ON DELETE CASCADE, name text, focus text, exercises_json jsonb, created_at bigint)`;
         await sql`CREATE TABLE IF NOT EXISTS workout_logs (id text PRIMARY KEY, user_id text REFERENCES users(id) ON DELETE CASCADE, exercise_id text, weight real, sets integer, reps integer, date text, created_at bigint)`;
@@ -16,7 +15,7 @@ async function run() {
         await sql`CREATE TABLE IF NOT EXISTS journey_notes (id text PRIMARY KEY, user_id text REFERENCES users(id) ON DELETE CASCADE, journey_id text REFERENCES journeys(id) ON DELETE CASCADE, text text, is_system_note boolean DEFAULT false, created_at bigint)`;
         await sql`CREATE TABLE IF NOT EXISTS user_profiles (user_id text REFERENCES users(id) ON DELETE CASCADE, role text, nutritionist_id text REFERENCES users(id), PRIMARY KEY(user_id))`;
         await sql`CREATE TABLE IF NOT EXISTS progress_snapshots (id text PRIMARY KEY, user_id text REFERENCES users(id) ON DELETE CASCADE, photo_url text, weight real, date text, notes text, created_at bigint)`;
-        console.log("Sucesso! As 10 tabelas do Neon foram criadas via HTTPS, furando o firewall =)");
+        console.log("Sucesso! Tabelas criadas no Supabase Postgres.");
     } catch (e) {
         console.error("Erro fatal na criação DB:", e);
     }
