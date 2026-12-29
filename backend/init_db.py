@@ -2,7 +2,7 @@ import os
 import psycopg2
 
 # We provide string directly or through environ if running from elsewhere
-DATABASE_URL = "postgresql://neondb_owner:npg_Cnkvt4EihA0s@ep-mute-recipe-anux08l4.c-6.us-east-1.aws.neon.tech/neondb?sslmode=require"
+DATABASE_URL = os.environ["DATABASE_URL"]
 
 def create_tables():
     conn = psycopg2.connect(DATABASE_URL)
