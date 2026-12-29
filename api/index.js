@@ -1,5 +1,4 @@
 require('dotenv').config();
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'; // Bypass corporate SSL
 
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -9,7 +8,7 @@ if (!GEMINI_API_KEY) console.warn("WARNING: GEMINI_API_KEY não configurada!");
 
 const express = require('express');
 const cors = require('cors');
-const { neon } = require('@neondatabase/serverless');
+const { getSql } = require('../lib/db.cjs');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { put } = require('@vercel/blob');
@@ -20,7 +19,7 @@ const app = express();
 app.use(cors());
 app.use(express.json({ limit: '50mb' }));
 
-const sql = neon(process.env.DATABASE_URL);
+const sql = getSql(); // Supabase Postgres via pg Pool (DATABASE_URL do pooler)
 const PORT = process.env.PORT || 3001;
 
 // --- SMTP EMAILS ---
@@ -89,10 +88,22 @@ const sendPasswordResetEmail = async (toEmail, token) => {
 };
 
 let dbInitialized = false;
+let dbInitPromise = null;
 async function ensureDb() {
     if (dbInitialized) return;
+    if (dbInitPromise) return dbInitPromise;
+    dbInitPromise = doEnsureDb();
+    try { await dbInitPromise; } finally { dbInitPromise = null; }
+}
+
+async function doEnsureDb() {
     const runDDL = async (query) => { try { await query; } catch(e) { console.error("DDL Step skipped/failed:", e.message); } };
-    
+
+    // Schema completo e idempotente: funciona num projeto Supabase novo,
+    // comecando do zero, e tambem em banco ja existente (IF NOT EXISTS).
+    // Nada e apagado aqui. RLS fica em db/supabase-rls.sql, rodado uma vez
+    // no Supabase; o backend conecta direto, sem anon key.
+    await runDDL(sql`CREATE TABLE IF NOT EXISTS users (id text PRIMARY KEY, auth_token text, name text, created_at bigint, phone text, profile_picture_url text, is_verified boolean DEFAULT false, verification_token text, has_accepted_terms boolean DEFAULT false, reset_token text, reset_token_expires bigint)`);
     await runDDL(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone text`);
     await runDDL(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_picture_url text`);
     await runDDL(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_verified boolean DEFAULT false`);
@@ -100,29 +111,41 @@ async function ensureDb() {
     await runDDL(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS has_accepted_terms boolean DEFAULT false`);
     await runDDL(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_token text`);
     await runDDL(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_token_expires bigint`);
+
+    await runDDL(sql`CREATE TABLE IF NOT EXISTS routines (id text PRIMARY KEY, user_id text REFERENCES users(id) ON DELETE CASCADE, name text, focus text, exercises_json jsonb, created_at bigint)`);
+    await runDDL(sql`CREATE TABLE IF NOT EXISTS workout_logs (id text PRIMARY KEY, user_id text REFERENCES users(id) ON DELETE CASCADE, exercise_id text, weight real, sets integer, reps integer, date text, created_at bigint)`);
+    await runDDL(sql`CREATE TABLE IF NOT EXISTS food_logs (id text PRIMARY KEY, user_id text REFERENCES users(id) ON DELETE CASCADE, date text, summary text, original_text text, calories integer, protein integer, carbs integer, fat integer, created_at bigint)`);
+    await runDDL(sql`CREATE TABLE IF NOT EXISTS journeys (id text PRIMARY KEY, user_id text REFERENCES users(id) ON DELETE CASCADE, name text, start_date bigint, created_at bigint)`);
+    await runDDL(sql`CREATE TABLE IF NOT EXISTS journey_notes (id text PRIMARY KEY, user_id text REFERENCES users(id) ON DELETE CASCADE, journey_id text REFERENCES journeys(id) ON DELETE CASCADE, text text, is_system_note boolean DEFAULT false, created_at bigint)`);
+
     await runDDL(sql`CREATE TABLE IF NOT EXISTS user_profiles (user_id text REFERENCES users(id) ON DELETE CASCADE, role text, nutritionist_id text REFERENCES users(id), PRIMARY KEY(user_id), diet_pdf_url text, diet_json jsonb)`);
     await runDDL(sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS diet_pdf_url text`);
     await runDDL(sql`ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS diet_json jsonb`);
-    
+
     await runDDL(sql`CREATE TABLE IF NOT EXISTS diet_plan (id text, user_id text REFERENCES users(id) ON DELETE CASCADE UNIQUE, target_calories integer, target_protein integer, target_carbs integer, target_fat integer, meals_json text, updated_at bigint, PRIMARY KEY(id, user_id))`);
-    await runDDL(sql`ALTER TABLE diet_plan ADD CONSTRAINT diet_plan_user_id_unique UNIQUE (user_id)`);
     await runDDL(sql`ALTER TABLE diet_plan ADD COLUMN IF NOT EXISTS target_carbs integer`);
     await runDDL(sql`ALTER TABLE diet_plan ADD COLUMN IF NOT EXISTS target_fat integer`);
     await runDDL(sql`ALTER TABLE diet_plan ADD COLUMN IF NOT EXISTS meals_json text`);
     await runDDL(sql`ALTER TABLE diet_plan ADD COLUMN IF NOT EXISTS updated_at bigint`);
 
     await runDDL(sql`CREATE TABLE IF NOT EXISTS daily_stats (id text, user_id text REFERENCES users(id) ON DELETE CASCADE UNIQUE, streak integer, last_workout_date text, PRIMARY KEY(id, user_id))`);
-    await runDDL(sql`ALTER TABLE daily_stats ADD CONSTRAINT daily_stats_user_id_unique UNIQUE (user_id)`);
     await runDDL(sql`CREATE TABLE IF NOT EXISTS progress_snapshots (id text PRIMARY KEY, user_id text REFERENCES users(id) ON DELETE CASCADE, photo_url text, weight real, date text, notes text, created_at bigint, photos_json text)`);
     await runDDL(sql`ALTER TABLE progress_snapshots ADD COLUMN IF NOT EXISTS photos_json text`);
     await runDDL(sql`ALTER TABLE progress_snapshots ALTER COLUMN photo_url DROP NOT NULL`);
-    
+
     // Tabela de Feedbacks
     await runDDL(sql`CREATE TABLE IF NOT EXISTS feedbacks (id text PRIMARY KEY, user_id text REFERENCES users(id) ON DELETE CASCADE, type text, message text, status text DEFAULT 'pending', created_at bigint)`);
-    
+
     dbInitialized = true;
     console.log("DATABASE: Check de tabelas concluído.");
 }
+
+// Garante o schema na primeira requisicao da instancia (banco novo do zero
+// incluso), antes de qualquer rota usar as tabelas.
+app.use(async (req, res, next) => {
+    try { await ensureDb(); next(); }
+    catch (e) { console.error("DATABASE init failed:", e.message); res.status(500).json({ error: "Banco de dados indisponivel" }); }
+});
 
 // ==========================================
 // 0. AUTHENTICATION & MIDDLEWARE

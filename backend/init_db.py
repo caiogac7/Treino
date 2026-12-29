@@ -1,7 +1,7 @@
 import os
 import psycopg2
 
-# We provide string directly or through environ if running from elsewhere
+# Connection string somente via variavel de ambiente DATABASE_URL
 DATABASE_URL = os.environ["DATABASE_URL"]
 
 def create_tables():
@@ -110,7 +110,7 @@ def create_tables():
     conn.commit()
     cur.close()
     conn.close()
-    print("Sucesso! Todas as 8 tabelas foram criadas no banco Neon do Treino Dieta.")
+    print("Sucesso! Todas as 8 tabelas foram criadas no banco Supabase do Treino Dieta.")
 
 if __name__ == "__main__":
     create_tables()

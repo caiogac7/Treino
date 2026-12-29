@@ -1,31 +1,44 @@
 # Migracao Neon -> Supabase Postgres
 
-Status: PREPARACAO. Nao mergear troca de banco antes de backup e restore provados.
+Status: CODIGO ADAPTADO. Decisao do Caio em 28/12/2026: comecar do zero no
+Supabase, sem migrar dado do Neon e sem usar a senha vazada.
 
-## Ordem segura
+## O que ja foi feito no codigo
 
-1. Rotacionar tudo que vazou: senha Neon (projeto TreinoDieta), token Vercel Blob, chave OpenAI, chave RapidAPI, JWT_SECRET novo.
-2. Configurar variaveis novas na Vercel: DATABASE_URL, BLOB_READ_WRITE_TOKEN, OPENAI_API_KEY, GEMINI_API_KEY, RAPID_API_KEY, JWT_SECRET, EMAIL_USER, EMAIL_PASS.
-3. Backup do Neon com pg_dump usando a connection string NOVA, guardado fora do repo.
-4. Criar projeto Supabase e restaurar com psql/pg_restore usando a connection string do pooler (porta 6543, transaction mode) para a API serverless.
-5. Rodar db/supabase-rls.sql no Supabase: RLS ligado sem policy publica e sem acesso anon/authenticated. O backend conecta direto com usuario do banco, nao usa anon key.
-6. Adaptar codigo: trocar @neondatabase/serverless por pg Pool, DATABASE_URL via process.env, revisar DDL que roda na inicializacao da API para nao recriar/alterar tabela em producao sem controle.
-7. Testar em preview da Vercel: login, treino, dieta, upload de foto, e-mail.
-8. So depois apontar producao para o Supabase. Manter Neon parado como rollback ate validar.
+- Driver trocado de @neondatabase/serverless para pg Pool, em lib/db.cjs.
+  A interface sql`...` foi mantida, entao as queries da API nao mudaram.
+- DATABASE_URL somente via variavel de ambiente. Na Vercel, usar a
+  connection string do pooler do Supabase (porta 6543, transaction mode).
+- ensureDb da API cria o schema completo e idempotente na primeira
+  requisicao da instancia: projeto Supabase novo funciona do zero.
+  Nada e apagado pelo ensureDb.
+- db/supabase-rls.sql: RLS ligado sem policy publica e sem acesso
+  anon/authenticated. Rodar uma vez no Supabase depois que as tabelas
+  existirem. O backend conecta direto com usuario do banco, sem anon key.
+- Removido NODE_TLS_REJECT_UNAUTHORIZED=0 da API e do backend.
 
-## Comandos de backup/restore (rodar local, nunca commitar dump nem senha)
+## Ordem segura para subir
 
-```bash
-pg_dump "$NEON_DATABASE_URL" --no-owner --no-privileges -Fc -f treino-neon.dump
-pg_restore --dbname "$SUPABASE_DATABASE_URL" --no-owner --no-privileges treino-neon.dump
-```
+1. Rotacionar tudo que vazou: senha Neon (projeto TreinoDieta), token
+   Vercel Blob, chave OpenAI, chave RapidAPI, JWT_SECRET novo.
+2. Criar projeto Supabase novo para o Treino (nao misturar com o banco
+   das financas sem confirmacao).
+3. Configurar variaveis novas na Vercel: DATABASE_URL (pooler Supabase),
+   BLOB_READ_WRITE_TOKEN, OPENAI_API_KEY, GEMINI_API_KEY, RAPID_API_KEY,
+   JWT_SECRET, EMAIL_USER, EMAIL_PASS.
+4. Deploy em preview, abrir o site uma vez para o ensureDb criar as
+   tabelas, rodar db/supabase-rls.sql no SQL editor do Supabase.
+5. Testar em preview: cadastro, login, treino, dieta, upload de foto,
+   e-mail de verificacao.
+6. So depois apontar producao. Neon antigo fica parado ate validar e
+   pode ser apagado depois da rotacao, sem migrar dado.
 
-## Tabelas conhecidas
+## Tabelas
 
-users, routines, workout_logs, food_logs, diet_plan, journeys, journey_notes, daily_stats, user_profiles, progress_snapshots, feedbacks
+users, routines, workout_logs, food_logs, diet_plan, journeys,
+journey_notes, daily_stats, user_profiles, progress_snapshots, feedbacks
 
 ## Bloqueios atuais
 
-- Credenciais novas rotacionadas por Caio e env configurada na Vercel.
-- Backup do Neon provado e restore de teste no Supabase.
-- Confirmacao explicita de Caio para processar/executar o codigo do repo na adaptacao do driver.
+- Rotacao das credenciais vazadas e env nova na Vercel: so o Caio faz.
+- Projeto Supabase do Treino criado e preview testado antes de producao.

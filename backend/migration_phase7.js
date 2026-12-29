@@ -1,7 +1,6 @@
 require('dotenv').config();
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'; // Bypass corporate SSL
-const { neon } = require('@neondatabase/serverless');
-const sql = neon(process.env.DATABASE_URL);
+const { getSql } = require('../lib/db.cjs');
+const sql = getSql(); // Supabase Postgres via pg Pool (DATABASE_URL do pooler)
 
 async function run() {
   console.log("Criando tabela user_profiles...");

@@ -1,12 +1,11 @@
 require('dotenv').config();
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'; // Bypass corporate SSL
 
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
 const JWT_SECRET = process.env.JWT_SECRET;
 
 const express = require('express');
 const cors = require('cors');
-const { neon } = require('@neondatabase/serverless');
+const { getSql } = require('../lib/db.cjs');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { put } = require('@vercel/blob');
@@ -15,7 +14,7 @@ const app = express();
 app.use(cors());
 app.use(express.json({ limit: '50mb' }));
 
-const sql = neon(process.env.DATABASE_URL);
+const sql = getSql(); // Supabase Postgres via pg Pool (DATABASE_URL do pooler)
 const PORT = process.env.PORT || 3001;
 
 // ==========================================
